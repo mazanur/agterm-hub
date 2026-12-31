@@ -32,6 +32,7 @@ type sentReply struct {
 // replies are the texts of the user that wait for their sessions.
 func (h *hub) replies() []sentReply {
 	h.t.Helper()
+	h.settles()
 	all, err := h.record.Undelivered(h.t.Context(), h.window)
 	require.NoError(h.t, err)
 	res := []sentReply{}
@@ -494,7 +495,7 @@ func TestReply_IsBroughtIntoViewWhenARoundReadsItBeforeTheAnswerToTheSend(t *tes
 	p.fillsTalk("one")
 	p.scrollsUp()
 	gate := make(chan struct{})
-	h.front.edits("/api/send", func(map[string]any) { <-gate })
+	h.front.edits("/api/send", func(map[string]any) { defer h.front.delays("/api/send")(); <-gate })
 	p.types("use blue")
 	p.press("Enter")
 	p.until("[...document.querySelectorAll('.turn.you .words')].at(-1)?.textContent === 'use blue' && document.getElementById('box').readOnly")

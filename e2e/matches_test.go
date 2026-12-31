@@ -62,11 +62,17 @@ func (h *hub) late(path string, fits func(q url.Values) bool, fresh ...bool) *la
 		one.goes = sync.OnceFunc(func() { close(one.gate) })
 		l.mu.Lock()
 		l.all = append(l.all, one)
+		if l.ended { // while the server was asked
+			one.goes()
+		}
 		l.mu.Unlock()
 		defer close(one.gone)
+		over := h.front.delays(path)
 		select {
 		case <-one.gate:
+			over()
 		case <-r.Context().Done():
+			over()
 			return
 		}
 		if l.fresh {
@@ -109,6 +115,9 @@ func (p *page) getsLate(one *lateReply) {
 	p.t.Helper()
 	one.goes()
 	<-one.gone
+	if once := one.query.Get("once"); once != "" {
+		p.until("window.had.has(" + quoted(once) + ")")
+	}
 	p.quiet()
 }
 

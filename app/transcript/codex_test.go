@@ -2,6 +2,8 @@ package transcript
 
 import (
 	"os"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -56,4 +58,13 @@ func TestReader_CodexNoticesLeaveTheLastReply(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "the answer", turn.Reply)
 	assert.InDelta(t, 2.0, turn.Ended, 0.001)
+	for _, report := range []string{"finish", "need"} {
+		withWork := strings.Replace(rows, `{"type":"event_msg","timestamp":5`, `{"type":"event_msg","timestamp":4,"payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","agterm-hub `+report+` 'details'"]}}}
+{"type":"event_msg","timestamp":5`, 1)
+		require.NoError(t, os.WriteFile(path, []byte(withWork), 0o600))
+		turn, err = New(Labels{}, regexp.MustCompile(`agterm-hub (finish|need)\b`)).Turn(path, Look{})
+		require.NoError(t, err)
+		assert.InDelta(t, 5.0, turn.Ended, 0.001)
+		assert.Equal(t, "noted", turn.Reply)
+	}
 }

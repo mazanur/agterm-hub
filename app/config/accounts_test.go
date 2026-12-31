@@ -63,6 +63,13 @@ func TestCommand(t *testing.T) {
 
 func TestLauncher_LeavesInteractiveFlagsOutOfQueue(t *testing.T) {
 	for line, want := range map[string]string{
+		"bun x @openai/codex -m model":                                "bun x @openai/codex",
+		"bun x":                                                       "",
+		"bun run codex --no-daemon":                                   "bun run codex",
+		"mise exec -- codex -c a=b":                                   "mise exec -- codex",
+		"nice codex --no-daemon":                                      "nice codex",
+		"nice -n 5 npx @openai/codex --no-daemon":                     "nice -n 5 npx @openai/codex",
+		"custom-runner some-package --no-daemon":                      "",
 		"npx @openai/codex --no-daemon":                               "npx @openai/codex",
 		"bunx @openai/codex -m fast":                                  "bunx @openai/codex",
 		"env CODEX_HOME=/tmp/demo npx -y @openai/codex@latest -c a=b": "env CODEX_HOME=/tmp/demo npx -y @openai/codex@latest",

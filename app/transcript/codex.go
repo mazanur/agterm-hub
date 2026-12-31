@@ -33,7 +33,8 @@ type codexEvent struct {
 		Text string `json:"text"`
 	} `json:"content"`
 	Item struct {
-		Type    string `json:"type"`
+		Command []string `json:"command"`
+		Type    string   `json:"type"`
 		Content []struct {
 			Text string `json:"text"`
 		} `json:"content"`
@@ -41,7 +42,7 @@ type codexEvent struct {
 }
 
 // a rollout contains the model input too. Only turn events belong on the page.
-func (c codexEvent) event(at float64, off int64) (event, bool) {
+func (c codexEvent) event(at float64, off int64, m marks) (event, bool) {
 	e := event{off: off, at: at}
 	switch c.Type {
 	case "task_started":
@@ -61,6 +62,10 @@ func (c codexEvent) event(at float64, off int64) (event, bool) {
 	case "error":
 		e.parts = []part{{kind: partFailed, text: failureLine(c.Message)}}
 	case "item_completed":
+		if c.Item.Type == "CommandExecution" {
+			e.work = m.reported != nil && m.reported.MatchString(strings.Join(c.Item.Command, " "))
+			return e, e.work
+		}
 		if c.Item.Type != "UserMessage" {
 			return event{}, false
 		}

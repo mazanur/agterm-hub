@@ -50,7 +50,7 @@ func (m marks) event(r *row, off int64) (event, bool) {
 		case "response_item":
 			return r.Payload.context(float64(r.Timestamp), off)
 		case "event_msg":
-			return r.Payload.event(float64(r.Timestamp), off)
+			return r.Payload.event(float64(r.Timestamp), off, m)
 		}
 	}
 	p := m.prompt(r)

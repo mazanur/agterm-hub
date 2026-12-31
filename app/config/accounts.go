@@ -3,6 +3,7 @@ package config
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -155,6 +156,8 @@ func shellWords(line string) []shellWord {
 	return res
 }
 
+var python = regexp.MustCompile(`(?i)^python(?:\d+(?:\.\d+)*)?$`)
+
 // programIndex keeps a script or a package with its interpreter. Never call a
 // runner with "queue" in place of a package when its options are ambiguous.
 func programIndex(args []string) int {
@@ -162,20 +165,50 @@ func programIndex(args []string) int {
 		return -1
 	}
 	i := 1
-	switch filepath.Base(args[0]) {
-	case "npx", "bunx":
-		for i < len(args) && (args[i] == "-y" || args[i] == "--yes" || args[i] == "--no-install") {
+	head := filepath.Base(args[0])
+	switch head {
+	case "nice":
+		if len(args) > 1 && args[1] == "-n" {
+			i = 3
+		}
+		return nestedIndex(args, i)
+	case "mise":
+		if len(args) < 3 || args[1] != "exec" || args[2] != "--" {
+			return -1
+		}
+		return nestedIndex(args, 3)
+	case "bun", "npx", "bunx", "npm", "pnpm", "yarn", "deno":
+		return runnerIndex(args, head)
+	case "node", "nodejs", "tsx", "ts-node", "ruby", "perl", "sh", "bash", "zsh", "dash", "ksh", "fish":
+	default:
+		if !python.MatchString(head) {
+			return 0
+		}
+	}
+	return scriptIndex(args, i)
+}
+
+func runnerIndex(args []string, head string) int {
+	i := 1
+	switch head {
+	case "bun":
+		if len(args) > 1 && (args[1] == "x" || args[1] == "run") {
 			i++
 		}
-	case "node", "nodejs", "bun", "python", "python3", "ruby", "perl", "sh", "bash", "zsh", "dash", "ksh", "fish":
-	case "npm", "pnpm", "yarn", "deno":
-		if len(args) < 2 || (args[1] != "exec" && args[1] != "dlx" && args[1] != "run") {
+	case "npx", "bunx":
+		for i < len(args) && slices.Contains([]string{"-y", "--yes", "--no-install"}, args[i]) {
+			i++
+		}
+	default:
+		if len(args) < 2 || !slices.Contains([]string{"exec", "dlx", "run"}, args[1]) {
 			return -1
 		}
 		i++
-	default:
-		return 0
 	}
+	return scriptIndex(args, i)
+}
+
+func scriptIndex(args []string, i int) int {
 	if i < len(args) && args[i] == "--" {
 		i++
 	}
@@ -183,6 +216,17 @@ func programIndex(args []string) int {
 		return -1
 	}
 	return i
+}
+
+func nestedIndex(args []string, i int) int {
+	if i >= len(args) || strings.HasPrefix(args[i], "-") {
+		return -1
+	}
+	n := programIndex(args[i:])
+	if n < 0 {
+		return -1
+	}
+	return i + n
 }
 
 // Foreground identifies a program by its executable or the script its interpreter runs.
@@ -213,7 +257,8 @@ func Foreground(args []string) string {
 func Launcher(line string) string {
 	args := Command(line)
 	i := programIndex(args)
-	if i < 0 {
+	if i < 0 || i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+		// an unrecognized wrapper could otherwise run "queue" as a program.
 		return ""
 	}
 	if i+1 == len(args) {

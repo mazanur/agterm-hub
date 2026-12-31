@@ -120,9 +120,6 @@ func (p *pane) follows(e Event, in payload, now float64) bool {
 
 // own is what an event of the Claude itself changes.
 func (p *pane) own(e Event, in payload, now float64) {
-	if e.Hook == codexPrompt && in.Prompt != transcript.CodexSignal && !p.late(e.At, now) {
-		p.Queued, p.Attempts = 0, 0
-	}
 	if p.twin(e, in) {
 		return
 	}
@@ -337,7 +334,7 @@ func (b *Broker) Takes(paneID string, t transcript.Turn) bool {
 	p := b.panes[paneID]
 	if p != nil && transcript.CodexThread(p.Log) != "" {
 		// a queued prompt can wait behind a whole turn, including across a hub restart.
-		if p.waiter != nil || p.Queued == 0 {
+		if p.waiter != nil || p.Queued == 0 || t.State == transcript.Running {
 			return true
 		}
 		if t.Started > p.Queued {
@@ -345,7 +342,7 @@ func (b *Broker) Takes(paneID string, t transcript.Turn) bool {
 			changed = true
 			return true
 		}
-		if t.State == transcript.Running || b.now() < max(t.Ended, p.Queued)+startSeconds {
+		if b.now() < max(t.Ended, p.Queued)+startSeconds {
 			return true
 		}
 		p.Queued = 0

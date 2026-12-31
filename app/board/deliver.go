@@ -336,15 +336,25 @@ func (w *Window) wakeCodex(ctx context.Context, log string, m store.Message, typ
 	if err != nil {
 		return false, err
 	}
+	// the initial prompt already has a waiting hook. Later messages stay in
+	// the store until the turn ends so that Esc cannot leave a wake in the CLI.
+	if turn.State == transcript.Running {
+		return w.Hooks.Listens(m.Pane), nil
+	}
 	if turn.State != transcript.Stopped {
 		return true, nil
 	}
-	if !typed {
-		return false, nil
+	if typed {
+		at, err := w.Store.TypedAt(ctx, m)
+		if err != nil {
+			return false, fmt.Errorf("read when a text was typed: %w", err)
+		}
+		if at > turn.Ended {
+			return true, nil
+		}
 	}
-	at, err := w.Store.TypedAt(ctx, m)
-	if err != nil {
-		return false, fmt.Errorf("read when a text was typed: %w", err)
+	if w.now() > max(turn.Ended, m.Created)+startSeconds {
+		return false, w.giveUp(ctx, m, errNotListening)
 	}
-	return at > turn.Ended, nil
+	return false, nil
 }

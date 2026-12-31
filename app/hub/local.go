@@ -246,7 +246,7 @@ func (s *Server) signalCodex(by store.Caller) error {
 	}
 	line := config.Launcher(t.Codex)
 	if line == "" {
-		return errors.New("no command for Codex is set")
+		return errors.New("cannot identify the Codex program for queue. Check the codex command")
 	}
 	_, err = s.Run.Run(ctx, program.Command{Model: config.Account{Line: line},
 		Args: []string{"queue", "--thread", by.Conversation, "--message", transcript.CodexSignal}, Limit: 10 * time.Second})

@@ -126,7 +126,7 @@ func (w *Window) openIt(ctx context.Context, t store.Task) error {
 		}
 		for _, s := range l.sessions {
 			// two of them would write one log
-			if w.executor(s) && stem(w.Hooks.Log(s.PaneID(left))) == how.Conversation {
+			if (w.executor(s) || how.Codex && len(s.Program(left)) == 0) && stem(w.Hooks.Log(s.PaneID(left))) == how.Conversation {
 				return store.RefusedError(fmt.Sprintf("its conversation is still open in the session %s, close that one first", s.Name))
 			}
 		}

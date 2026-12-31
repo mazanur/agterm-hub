@@ -303,7 +303,7 @@ const (
 	errReturning     = store.RefusedError("agterm-hub has just started. Try again in a moment")
 	errStarting      = store.RefusedError("Its agent is still starting")
 	errWaitsThere    = store.RefusedError("It is waiting for your answer there")
-	errUnreadable    = store.RefusedError("Its session is open and cannot be read right now. Try again in a moment. If its Claude has ended, close that session, and the task goes on in a new one")
+	errUnreadable    = store.RefusedError("Its session is open and cannot be read right now. Try again in a moment. If its agent has ended, close that session, and the task goes on in a new one")
 	errGone          = store.RefusedError("Its session is gone or on other work")
 	errNotListed     = store.RefusedError("That task is not in the list any more")
 	supervisorDown   = "agterm-hub's Claude cannot take it now"

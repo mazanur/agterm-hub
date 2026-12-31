@@ -610,6 +610,8 @@ func TestWindow_ACodexTaskWaitsForTheRightThread(t *testing.T) {
 		assert.Equal(t, "ok", say("finish", "done", "--good"))
 		done := b.aTask(got.ID)
 		require.NotZero(t, done.Result)
+		b.app.ChangeSession(got.Session, func(s *agtermtest.Session) { s.Left.Foreground = nil })
+		assert.False(t, b.closed(done, b.aLook()))
 		b.app.ChangeSession(got.Session, func(s *agtermtest.Session) { s.Left.Foreground = []string{"codex", "-c", "x=y"} })
 		l, err := b.read(b.ctx())
 		require.NoError(t, err)
@@ -629,14 +631,15 @@ func TestWindow_CodexResumesTheSameQuestionAfterASkippedHook(t *testing.T) {
 		require.Empty(t, b.GoOn(b.ctx(), []int64{task.ID}))
 		b.round()
 		b.round()
-		b.after(31 * time.Second)
-		paused := b.aTask(task.ID)
-		require.Equal(t, store.StagePaused, paused.Stage)
-		assert.Equal(t, task.Conversation, paused.Conversation)
-		assert.Equal(t, need, paused.Need)
-		require.NoError(t, b.StartAgain(b.ctx(), task.ID))
-		b.round()
 		next := b.aTask(task.ID)
+		b.after(31 * time.Second)
+		b.round()
+		require.True(t, cOpen(b, next.Session))
+		assert.False(t, b.rowAt(task.ID).Again)
+		assert.Contains(t, b.rowAt(task.ID).Line, "/hooks")
+		require.Error(t, b.StartAgain(b.ctx(), task.ID))
+		assert.Equal(t, need, b.aTask(task.ID).Need)
+		b.turns[b.logs[task.Pane]] = &transcript.Turn{State: transcript.Ended, Ended: b.now()}
 		b.runs(next.Session, "rollout-date-"+task.Conversation)
 		b.round()
 		b.round()
@@ -660,10 +663,49 @@ func TestWindow_EscKeepsATellFromWakingCodex(t *testing.T) {
 		}{
 			{store.MailTell, 11, false}, {store.MailNotice, 11, false}, {store.MailUser, 9, false}, {store.MailUser, 11, true},
 		} {
-			m := store.Message{Kind: tc.kind, Created: tc.at}
+			m := store.Message{Pane: task.Pane, Kind: tc.kind, Created: tc.at}
 			ok, err := b.wakeCodex(b.ctx(), path, m, tc.kind == store.MailUser)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, ok, tc.kind)
 		}
 	})
+}
+
+func TestWindow_CodexReturnsTheTextStoppedByEsc(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{store.MailUser, store.MailTell, store.MailPilot} {
+		t.Run(kind, func(t *testing.T) {
+			inWindow(t, func(b *bench) {
+				task := codexTask(b)
+				b.works(task)
+				b.deaf[task.Pane] = false
+				b.hooks.ListensFunc = func(string) bool { return false }
+				id := b.aLine(store.Entry{Task: task.ID, Author: store.AuthorUser, Kind: store.KindText, Text: "old text", State: store.StateOpen})
+				_, err := b.Store.Post(b.ctx(), store.Message{Kind: kind, Text: "old text", Task: &task.ID, Log: id, Session: task.Session, Pane: task.Pane, Conversation: task.Conversation})
+				require.NoError(t, err)
+				b.round()
+				assert.Empty(t, b.bGets(task))
+				b.bStops(task)
+				b.hooks.ListensFunc = func(string) bool { return true }
+				b.after(31 * time.Second)
+				b.round()
+				mail, err := b.Store.Undelivered(b.ctx(), b.id)
+				require.NoError(t, err)
+				for _, m := range mail {
+					assert.NotEqual(t, id, m.Log)
+				}
+				if kind == store.MailTell {
+					return
+				}
+				for _, line := range b.bLines(task.ID) {
+					if line.ID == id {
+						assert.Equal(t, store.StateFailed, line.State)
+						assert.NotEmpty(t, line.Reason)
+						return
+					}
+				}
+				t.Fatal("the text disappeared")
+			})
+		})
+	}
 }

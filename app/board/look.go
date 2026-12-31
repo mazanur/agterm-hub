@@ -223,7 +223,7 @@ func (w *Window) left(t store.Task, l *look) bool {
 		return true
 	}
 	log := w.Hooks.Log(s.PaneID(left))
-	if transcript.CodexThread(log) != "" && !taskHook(s.Program(left)) {
+	if transcript.CodexThread(log) != "" && len(s.Program(left)) != 0 && !taskHook(s.Program(left)) {
 		return true
 	}
 	return log != "" && stem(log) != t.Conversation && w.executor(s)

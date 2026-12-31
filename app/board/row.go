@@ -347,6 +347,12 @@ func (w *Window) startingRow(ctx context.Context, t store.Task, l *look, r *Row,
 		return r, nil
 	case startAsks:
 		r.Line = "Claude asks whether to trust the folder " + t.Project
+		if t.Codex != "" {
+			r.Line = "Codex asks whether to trust the folder " + t.Project
+		}
+	case startResume:
+		r.Line = "Check sign-in and the agterm-hub hook in /hooks in the open Codex pane. After trusting it, type a prompt there to continue this task."
+		r.Again = false
 	case startStuck:
 		r.Line, r.Again = "Its Claude has not started, look at its session", t.Source == ""
 		if t.Codex != "" {

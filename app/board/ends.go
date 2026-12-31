@@ -21,8 +21,9 @@ type startState int
 const (
 	startFailed startState = iota
 	startWaits
-	startAsks  // its Claude asks whether to trust the folder
-	startStuck // its Claude runs and takes no mail
+	startAsks   // its Claude asks whether to trust the folder
+	startResume // a paused thread is waiting for its hook
+	startStuck  // its Claude runs and takes no mail
 )
 
 // starting binds a task to its agent. A Codex prompt can time out before this round, but queue can wake it again.
@@ -77,7 +78,10 @@ func (w *Window) awaitStart(ctx context.Context, t store.Task, s *agterm.Session
 			return startFailed, fmt.Errorf("pause task %d again: %w", t.ID, err)
 		}
 		return startFailed, nil
-	case late && (other || again && codex):
+	case late && again && codex:
+		// a trust prompt, sign-in or a typed command can still be open in this pane.
+		return startResume, nil
+	case late && other:
 		// Claude's own dialog can start a new one, which must not get what the user wrote for this one
 		return startFailed, w.notReopened(ctx, t)
 	case late:

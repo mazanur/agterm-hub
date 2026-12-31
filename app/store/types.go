@@ -105,6 +105,7 @@ type Task struct {
 	Reply        string  `db:"reply"`
 	Opened       bool    `db:"opened"` // the hub opened its session, and closes it
 	Parent       string  `db:"parent"`
+	Executor     string  `db:"executor"` // empty for ordinary sessions, including ones with a copied peer
 	Created      float64 `db:"created"`
 	Assignment   *string `db:"assignment"` // the entry and the part of it that the task came from
 	Stage        string  `db:"stage"`
@@ -186,6 +187,7 @@ func (e Entry) WithChoices() string {
 type Reopen struct {
 	Conversation string `json:"conversation"`
 	Launcher     string `json:"launcher"`
+	Executor     string `json:"executor,omitempty"`
 	Peer         string `json:"peer"` // launcher of the agent beside it, "" for none
 	Cwd          string `json:"cwd"`
 }

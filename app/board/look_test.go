@@ -180,6 +180,8 @@ func TestWindow_AnAgentIsKnownByItsProgram(t *testing.T) {
 			{"a script line", []string{"/bin/sh", "-c", "env A=1 exec work-claude --resume x"}, screen.Claude},
 			{"a quoted one", []string{"/bin/sh", "-c", `"claude" -p`}, screen.Claude},
 			{"a line that only names it", []string{"/bin/sh", "-c", "cat claude"}, ""},
+			{"codex config", []string{"/opt/bin/codex", "-c", "x=y", "--", "work"}, screen.Codex},
+			{"not a shell", []string{"vim", "-c", "codex"}, ""},
 			{"codex", []string{"node", "/usr/local/bin/codex"}, screen.Codex},
 			{"agy", []string{"agy"}, screen.Agy},
 		} {

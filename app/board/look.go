@@ -88,7 +88,7 @@ func pane(window string, s *agterm.Session, slot string) screen.Pane {
 func (w *Window) agent(s *agterm.Session, slot string) screen.Agent {
 	set := w.Settings()
 	args := s.Program(slot)
-	if len(args) > 2 && args[1] == "-c" {
+	if len(args) > 2 && args[1] == "-c" && config.IsShell(args[0]) {
 		// what a script started: its command word counts, past what only prepares it
 		args = []string{command(args[2])}
 	}

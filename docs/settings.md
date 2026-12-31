@@ -50,7 +50,18 @@ questions and result through their pane mailboxes. The executor sees the work it
 own permissions. A handoff grants no approvals. If either CLI cannot use `agtermctl msg`, check both panes.
 The handoff depends on the agents following the instructions. It does not replace Claude as the hub's
 source of progress, approvals or history. On resume, the coordinator keeps its conversation and the
-executor starts fresh.
+executor starts fresh. Its role comes from the task record, even when the previous executor has exited.
+Before handing off work again, the coordinator checks what the previous run already changed.
+
+The agents use `agtermctl msg` in their own panes. A read that times out (exit 124) is retried while
+the other agent works. After sending a result the executor waits for corrections or release. The
+coordinator acknowledges the release reply before finishing. An unread message keeps the session open.
+If an agent has already ended its turn, a queued message alone may not wake it.
+
+Permission prompts for these commands are separate from the hub's own commands. For example, to allow
+only the waiting read in Claude Code, add `Bash(agtermctl msg read --wait --timeout 60)` to the allow
+list in its permission settings. Review send and acknowledgement requests separately. The hub adds
+no permissions for mailbox commands.
 
 ### Supervisor
 

@@ -150,21 +150,30 @@ func TestSessions_ExecutorWorksBesideTheCoordinator(t *testing.T) {
 			r.app.AddSession(agtermtest.Session{Cwd: app, Right: &agtermtest.Pane{Foreground: []string{"claude"}}})
 			commands := map[string][]string{}
 			r.onRun = func(_, pane, line string) { commands[pane] = config.Command(line) }
-			_, err := r.Open(t.Context(), Opening{Place: r.at(), Project: app, Title: "Untrusted $(title)"})
+			opened, err := r.Open(t.Context(), Opening{Place: r.at(), Project: app, Title: "Untrusted $(title)"})
 			require.NoError(t, err)
 			assert.Equal(t, []string{"claude", "--append-system-prompt", coordinator}, commands[agterm.Left])
 			assert.Equal(t, tc.want, commands[agterm.Right])
 			log := filepath.Join(r.p.Home, ".claude", "projects", "app", "abab-1.jsonl")
 			file(t, log, "{}\n")
-			node := agterm.Session{Foreground: commands[agterm.Left], SplitForeground: commands[agterm.Right]}
+			assert.Equal(t, tc.agent, opened.Executor)
 			r.set.TaskExecutor = "claude"
-			how, err := r.Reopen(node, log, store.Task{Conversation: "abab-1", Project: app})
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, config.Command(how.Peer))
-			assert.Equal(t, commands[agterm.Left], config.Command(how.Launcher))
-			node.SplitForeground = []string{"sh"}
-			_, err = r.Reopen(node, log, store.Task{Conversation: "abab-1", Project: app})
-			require.Error(t, err)
+			task := store.Task{Conversation: "abab-1", Project: app, Executor: opened.Executor}
+			for _, right := range [][]string{nil, {"node", "/opt/bin/codex"}, {"sh"}} {
+				node := agterm.Session{Foreground: []string{"claude", "--append-system-prompt", "previous instructions"}, SplitForeground: right}
+				how, err := r.Reopen(node, log, task)
+				require.NoError(t, err)
+				assert.Equal(t, tc.agent, how.Executor)
+				assert.Empty(t, how.Peer)
+				assert.Equal(t, "claude", how.Launcher)
+				own, err := r.launchers()
+				require.NoError(t, err)
+				resumed, err := r.agents(t.Context(), own, node, Opening{Project: app, How: &how})
+				require.NoError(t, err)
+				assert.Equal(t, tc.agent, resumed.executor)
+				assert.Equal(t, tc.want, config.Command(resumed.right))
+				assert.Equal(t, []string{"claude", "--resume", "abab-1", "--append-system-prompt", coordinator}, config.Command(resumed.left))
+			}
 		})
 	}
 }

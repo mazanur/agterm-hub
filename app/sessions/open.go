@@ -21,9 +21,10 @@ type Opening struct {
 
 // Opened is the session a task got.
 type Opened struct {
-	Session string
-	PaneID  string // of the pane with its Claude
-	Parent  string
+	Executor string // explicit executor for this session, empty for a regular task
+	Session  string
+	PaneID   string // of the pane with its Claude
+	Parent   string
 }
 
 // Open starts the agents of a task in a session under that of its project, out of sight. It does not wait until they
@@ -52,11 +53,12 @@ func (s *Sessions) Open(ctx context.Context, o Opening) (Opened, error) {
 		w.drop(ctx, id)
 		return Opened{}, err
 	}
-	return Opened{Session: id, PaneID: pane, Parent: parent.ID}, nil
+	return Opened{Session: id, PaneID: pane, Parent: parent.ID, Executor: run.executor}, nil
 }
 
 // agents are the commands that a session gets, and the folder they start in.
 type agents struct {
+	executor    string
 	left, right string // right is "" for none
 	cwd         string
 }
@@ -68,6 +70,9 @@ func (s *Sessions) agents(ctx context.Context, own launchers, parent agterm.Sess
 		if !isDir(res.cwd) {
 			// a worktree can be gone by then, and Claude finds the conversation from any folder
 			res.cwd = o.Project
+		}
+		if o.How.Executor != "" {
+			return res.delegate(own, o.How.Executor)
 		}
 		return res, nil
 	}

@@ -6,6 +6,15 @@ import (
 	"strings"
 )
 
+// IsShell reports whether the first argument can interpret a shell command after -c.
+func IsShell(program string) bool {
+	switch filepath.Base(program) {
+	case "sh", "bash", "zsh", "dash", "ksh", "fish":
+		return true
+	}
+	return false
+}
+
 var assigned = regexp.MustCompile(`^[A-Za-z_]\w*=`)
 
 // envValues are the options of env that take the next word with them.

@@ -17,7 +17,7 @@ type event struct {
 	onlyFor bool // and with nothing else in it
 	work    bool // a running turn got something to do, or reported
 	ended   bool
-	claude  bool // Claude wrote it
+	claude  bool // Claude wrote it, or began a call
 	words   bool // and it is a text and nothing else
 }
 
@@ -54,7 +54,7 @@ func (m marks) event(r *row, off int64) (event, bool) {
 		}
 	}
 	p := m.prompt(r)
-	e := event{off: off, at: float64(r.Timestamp), starts: p.starts, claude: r.Type == rowAssistant,
+	e := event{off: off, at: float64(r.Timestamp), starts: p.starts, claude: r.Type == rowAssistant || r.Type == rowCallStarted,
 		ended: r.Type == rowSystem && r.Subtype == turnDuration}
 	if p.typed {
 		e.typed = &Text{Text: p.text, At: e.at, Page: p.page}
@@ -91,12 +91,12 @@ func (r *row) failure() string {
 	return ""
 }
 
-// said is what Claude wrote and called in a row.
+// said is what Claude wrote and called in a row. The text of an API error is Claude Code's own and no words of Claude.
 func said(r *row) []part {
-	var res []part
 	if r.APIError {
-		res = append(res, part{kind: partFailed, text: r.failure()})
+		return []part{{kind: partFailed, text: r.failure()}}
 	}
+	var res []part
 	for _, b := range r.Message.Content.blocks {
 		switch b.Type {
 		case blockCall:

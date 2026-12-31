@@ -165,6 +165,13 @@ func (f *folder) add(e event) {
 	}
 	if e.claude {
 		f.refused, t.Failure = nil, ""
+		// after a new login Claude Code tries a failed turn again, and no prompt says so
+		if t.Cut == APIError {
+			t.Cut, t.Ended, f.last = "", 0, None
+			if t.Started > 0 {
+				f.last = Running
+			}
+		}
 	}
 	for _, p := range e.parts {
 		f.part(p, e.at)

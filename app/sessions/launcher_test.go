@@ -15,9 +15,9 @@ func TestProgram(t *testing.T) {
 		"": {nil, {"/bin/sh", "-c", ""}, {"/bin/sh", "-c", "env A=1"}},
 		"claude2": {{"claude2"}, {"/bin/sh", "/usr/local/bin/claude2", "--resume", "x"}, {"/bin/bash", "-c", "exec env A=1 '/opt/claude2' --x"},
 			{"/bin/sh", "-c", `A="a b" '/opt/a folder/claude2' --x`}},
-		"vim":  {{"/usr/bin/vim", "/home/user/claude"}},
-		"zsh":  {{"/bin/zsh"}},
-		"node": {{"node", "claude"}},
+		"vim":    {{"/usr/bin/vim", "/home/user/claude"}},
+		"zsh":    {{"/bin/zsh"}},
+		"claude": {{"node", "claude"}},
 	} {
 		for _, args := range all {
 			assert.Equal(t, want, program(args), "%v", args)

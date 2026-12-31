@@ -33,6 +33,11 @@ func (w *Window) deliverOne(ctx context.Context, m store.Message, l *look) error
 		return err
 	}
 	typed := m.Kind == store.MailUser || m.Kind == store.MailForward
+	if log := w.Hooks.Log(m.Pane); transcript.CodexThread(log) != "" {
+		if ok, err := w.wakeCodex(ctx, log, m, typed); err != nil || !ok {
+			return err
+		}
+	}
 	if !m.Out {
 		// once it is out, a hook of the session can take it at any moment
 		if typed {
@@ -175,7 +180,7 @@ func (w *Window) giveUpUnstarted(ctx context.Context, m store.Message, l *look) 
 func (w *Window) giveUp(ctx context.Context, m store.Message, why error) error {
 	var err error
 	switch m.Kind {
-	case store.MailUser, store.MailForward, store.MailPilot:
+	case store.MailUser, store.MailForward, store.MailPilot, store.MailJob:
 		err = w.Store.FailMessage(ctx, m.ID, why.Error())
 	default:
 		err = w.Store.DropMessage(ctx, m.ID)
@@ -322,4 +327,24 @@ func (w *Window) answerFor(ctx context.Context, ask store.Entry, text string) er
 		return fmt.Errorf("answer for a session: %w", err)
 	}
 	return nil
+}
+
+// wakeCodex keeps mail from another session from undoing Esc. Only words the
+// user typed after the stop may start the next turn.
+func (w *Window) wakeCodex(ctx context.Context, log string, m store.Message, typed bool) (bool, error) {
+	turn, err := w.turn(log, false)
+	if err != nil {
+		return false, err
+	}
+	if turn.State != transcript.Stopped {
+		return true, nil
+	}
+	if !typed {
+		return false, nil
+	}
+	at, err := w.Store.TypedAt(ctx, m)
+	if err != nil {
+		return false, fmt.Errorf("read when a text was typed: %w", err)
+	}
+	return at > turn.Ended, nil
 }

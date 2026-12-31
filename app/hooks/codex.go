@@ -8,30 +8,33 @@ import (
 	"github.com/umputun/agterm-hub/app/transcript"
 )
 
-const codexPrompt = "codex"
+const (
+	codexPrompt = "codex"
+	// leave time inside the CLI hook timeout for a reconnect, a bind and the receipt.
+	reconnectTime = 5 * time.Second
+	bindTime      = 30 * time.Second
+)
 
-func (in payload) signal() bool {
-	return in.Event == "UserPromptSubmit" && in.Prompt == transcript.CodexSignal && in.Agent == "" &&
+func (in payload) codexPrompt() bool {
+	return in.Event == "UserPromptSubmit" && in.Agent == "" &&
 		in.Conversation != "" && transcript.CodexThread(in.Log) == in.Conversation
 }
 
 // codex waits for the board to bind the new pane before handing over the first message.
 // Only the prompt hook can acknowledge delivery. A successful queue command cannot.
-func (b *Broker) codex(ctx context.Context, e Event) (Reply, func(bool)) {
-	limit := 30 * time.Second
+func (b *Broker) codex(ctx context.Context, e Event, prompt string) (Reply, func(bool)) {
+	if prompt != transcript.CodexSignal {
+		return Reply{}, nil
+	}
+	limit := bindTime
 	b.mu.Lock()
-	if p := b.panes[e.PaneID]; p != nil && p.queued != 0 {
+	if p := b.panes[e.PaneID]; p != nil && p.Queued != 0 {
 		limit = 2 * time.Second
 	}
 	b.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	reply, settle := b.wait(ctx, e)
-	b.mu.Lock()
-	if p := b.panes[e.PaneID]; p != nil && p.Session == e.Session && p.Turned <= e.At {
-		p.queued, p.attempts = 0, 0
-	}
-	b.mu.Unlock()
 	if settle == nil {
 		return Reply{}, nil
 	}
@@ -47,4 +50,36 @@ func (b *Broker) signal(by store.Caller) {
 	if err := b.Signal(by); err != nil {
 		warn("wake Codex", err)
 	}
+}
+
+// queue checks the record again under the same guard as offer. The round may
+// have read the message before the hook committed it.
+func (b *Broker) queue(p *pane, by store.Caller) {
+	select {
+	case p.hands <- struct{}{}:
+	default:
+		return
+	}
+	defer b.free(p)
+	ctx, cancel := context.WithTimeout(context.Background(), commitTime)
+	defer cancel()
+	mail, err := b.Store.Claim(ctx, store.Address{Session: by.Session, Pane: by.Pane, Conversation: by.Conversation})
+	if err != nil {
+		warn("check the mail of Codex", err)
+		return
+	}
+	defer mail.Release()
+	if len(mail.Letters) == 0 {
+		return
+	}
+	b.mu.Lock()
+	if b.panes[by.Pane] != p || p.Session != by.Session || p.Conversation != by.Conversation || p.waiter != nil || p.Queued != 0 {
+		b.mu.Unlock()
+		return
+	}
+	p.Queued = b.now()
+	p.Attempts++
+	b.mu.Unlock()
+	b.save()
+	go b.signal(by)
 }

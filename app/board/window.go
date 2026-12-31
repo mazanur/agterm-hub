@@ -299,9 +299,9 @@ const (
 const (
 	errEnded         = store.RefusedError("That conversation ended")
 	errNotListening  = store.RefusedError("This session cannot get messages from here until you type one prompt in it")
-	errUnheard       = store.RefusedError("Its session is open but not connected to agterm-hub yet. Restart the Claude in it, with the same conversation")
+	errUnheard       = store.RefusedError("Its session is open but not connected to agterm-hub yet. Restart the agent in it, with the same conversation")
 	errReturning     = store.RefusedError("agterm-hub has just started. Try again in a moment")
-	errStarting      = store.RefusedError("Its Claude is still starting")
+	errStarting      = store.RefusedError("Its agent is still starting")
 	errWaitsThere    = store.RefusedError("It is waiting for your answer there")
 	errUnreadable    = store.RefusedError("Its session is open and cannot be read right now. Try again in a moment. If its Claude has ended, close that session, and the task goes on in a new one")
 	errGone          = store.RefusedError("Its session is gone or on other work")

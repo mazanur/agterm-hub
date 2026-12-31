@@ -121,7 +121,7 @@ func (b *Broker) handle(ctx context.Context, e Event) (reply Reply, settle func(
 	if !ok || e.PaneID == "" || e.Session == "" {
 		return Reply{}, nil
 	}
-	if e.Hook == codexPrompt && !in.signal() {
+	if e.Hook == codexPrompt && !in.codexPrompt() {
 		return Reply{}, nil
 	}
 	if e.At == 0 {
@@ -134,7 +134,7 @@ func (b *Broker) handle(ctx context.Context, e Event) (reply Reply, settle func(
 	}
 	switch e.Hook {
 	case codexPrompt:
-		return b.codex(ctx, e)
+		return b.codex(ctx, e, in.Prompt)
 	case Wait:
 		return b.wait(ctx, e)
 	case Tool:

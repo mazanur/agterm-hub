@@ -12,7 +12,7 @@ import (
 
 var (
 	// a row without one of these says nothing here, and most rows are too long to parse for that
-	factRows = [][]byte{[]byte(`"assistant"`), []byte(`"tool_result"`), []byte(`"pr-link"`)}
+	factRows = [][]byte{[]byte(`"assistant"`), []byte(`"tool_result"`), []byte(`"pr-link"`), []byte(`"task_complete"`)}
 	// its other commands, such as web, name a round too and start none
 	revmux = regexp.MustCompile(`(?:^|[\s;&|(/])(?:launch-)?revmux(?:\.sh)?["']?\s+(-[^\n;&|]*)`)
 	// of a round, the task and the name of the run

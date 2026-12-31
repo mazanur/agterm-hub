@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/transcript"
@@ -30,6 +31,7 @@ func TestBroker_CodexTakesWorkOnlyOnItsOwnPrompt(t *testing.T) {
 	assert.Empty(t, e.after)
 	l.got()
 	assert.Equal(t, "first task", (<-e.after).Text)
+	e.listens(false)
 	e.postTo(thread, "follow up")
 	e.Deliver("P1", false)
 	select {
@@ -46,7 +48,7 @@ func TestBroker_CodexTakesWorkOnlyOnItsOwnPrompt(t *testing.T) {
 
 func TestBroker_AnUnrelatedTurnCannotTakeOverACodexTask(t *testing.T) {
 	e := newEnv(t)
-	for _, changed := range []fields{{"agent_id": "child"}, {"transcript_path": nil}, {"session_id": "other"}, {"prompt": "some text"}, {"hook_event_name": "Stop"}} {
+	for _, changed := range []fields{{"agent_id": "child"}, {"transcript_path": nil}, {"session_id": "other"}, {"hook_event_name": "Stop"}} {
 		in := fields{"hook_event_name": "UserPromptSubmit", "session_id": thread, "transcript_path": "/logs/rollout-date-" + thread + ".jsonl", "prompt": transcript.CodexSignal}
 		maps.Copy(in, changed)
 		assert.Empty(t, e.tell(event(codexPrompt, 0, in)))
@@ -67,8 +69,9 @@ func TestBroker_CodexRetriesOnlyAnIdleThreadAndStops(t *testing.T) {
 	e.postTo(thread, "first")
 	l.reply()
 	l.got()
+	e.listens(false)
 	e.postTo(thread, "next")
-	assert.Equal(t, thread, <-signals)
+	assertSignal(t, signals)
 	now += 3600
 	assert.True(t, e.Takes("P1", transcript.Turn{State: transcript.Running}))
 	e.Deliver("P1", false)
@@ -80,7 +83,59 @@ func TestBroker_CodexRetriesOnlyAnIdleThreadAndStops(t *testing.T) {
 	now += 31
 	assert.True(t, e.Takes("P1", idle))
 	e.Deliver("P1", false)
-	assert.Equal(t, thread, <-signals)
+	assertSignal(t, signals)
 	now += 31
 	assert.False(t, e.Takes("P1", idle))
+	assert.True(t, e.Takes("P1", idle))
+	e.postTo(thread, "another")
+	assertSignal(t, signals)
+	e.restart()
+	e.Signal = func(by store.Caller) error { signals <- by.Conversation; return nil }
+	e.Deliver("P1", false)
+	assert.Empty(t, signals)
+	assert.True(t, e.Takes("P1", transcript.Turn{Started: now + 1, State: transcript.Running}))
+	e.mu.Lock()
+	assert.Zero(t, e.panes["P1"].Queued)
+	assert.Zero(t, e.panes["P1"].Attempts)
+	e.mu.Unlock()
+}
+
+func TestBroker_AnOrdinaryPromptMovesThePaneWithoutTakingMail(t *testing.T) {
+	e := newEnv(t)
+	for _, id := range []string{thread, "00000000-1234-7000-8000-abcdef123456"} {
+		path := "/logs/rollout-date-" + id + ".jsonl"
+		in := fields{"hook_event_name": "UserPromptSubmit", "session_id": id, "transcript_path": path, "prompt": "a private question"}
+		assert.Empty(t, e.tell(event(codexPrompt, 0, in)))
+		assert.Equal(t, path, e.Log("P1"))
+	}
+	assert.Less(t, bindTime+reconnectTime+handTime, time.Duration(transcript.CodexHookSeconds)*time.Second)
+}
+
+func assertSignal(t *testing.T, signals <-chan string) {
+	t.Helper()
+	select {
+	case got := <-signals:
+		assert.Equal(t, thread, got)
+	case <-time.After(5 * time.Second):
+		t.Fatal("no signal")
+	}
+}
+
+func TestBroker_CodexCollectsANoteOnlyOnce(t *testing.T) {
+	e := newEnv(t)
+	e.Signal = func(store.Caller) error { return nil }
+	ev := event(codexPrompt, 0, fields{"hook_event_name": "UserPromptSubmit", "session_id": thread, "transcript_path": "/logs/rollout-date-" + thread + ".jsonl", "prompt": transcript.CodexSignal})
+	l := e.open(ev)
+	defer l.Close()
+	e.listens(true)
+	_, err := e.record.Post(t.Context(), store.Message{Kind: store.MailTell, Text: "the note", Session: "S1", Pane: "P1", Conversation: thread, Out: true})
+	require.NoError(t, err)
+	e.Deliver("P1", false)
+	assert.Contains(t, l.reply().Stdout, transcript.CodexNotice)
+	e.Deliver("P1", false)
+	l.got()
+	e.Deliver("P1", false)
+	e.mu.Lock()
+	assert.Zero(t, e.panes["P1"].Queued)
+	e.mu.Unlock()
 }

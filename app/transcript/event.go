@@ -45,8 +45,13 @@ type part struct {
 
 // event reads a row. The second result is false for one that says nothing at all.
 func (m marks) event(r *row, off int64) (event, bool) {
-	if r.Type == "event_msg" && r.Payload != nil {
-		return r.Payload.event(float64(r.Timestamp), off)
+	if r.Payload != nil {
+		switch r.Type {
+		case "response_item":
+			return r.Payload.context(float64(r.Timestamp), off)
+		case "event_msg":
+			return r.Payload.event(float64(r.Timestamp), off)
+		}
 	}
 	p := m.prompt(r)
 	e := event{off: off, at: float64(r.Timestamp), starts: p.starts, claude: r.Type == rowAssistant,
@@ -68,7 +73,11 @@ func (m marks) event(r *row, off int64) (event, bool) {
 		e.parts = got(r)
 	}
 	e.work = !p.starts && (m.work(r, p) || slices.ContainsFunc(e.parts, func(p part) bool { return p.kind == partCall && m.reports(p.call) }))
-	return e, e.at > 0 || e.starts || e.ended || e.claude || e.work || len(e.parts) > 0
+	return e, e.says()
+}
+
+func (e event) says() bool {
+	return e.at > 0 || e.starts || e.ended || e.claude || e.work || len(e.parts) > 0
 }
 
 // failure is the start of the first line of an error, which can be a whole page of a proxy.
@@ -77,11 +86,7 @@ func (r *row) failure() string {
 		if b.Type != blockText {
 			continue
 		}
-		line, _, _ := strings.Cut(strings.TrimSpace(b.Text), "\n")
-		if text := []rune(line); len(text) > failureMax {
-			return string(text[:failureMax-1]) + "…"
-		}
-		return line
+		return failureLine(b.Text)
 	}
 	return ""
 }
@@ -133,17 +138,26 @@ func got(r *row) []part {
 // question at its end is one like any other.
 func withoutNotices(all []event) []event {
 	kept := make([]event, 0, len(all))
-	began, over := -1, true
+	began, start, over := -1, -1, true
 	for _, e := range all {
 		if e.starts {
 			began = -1
-			if e.onlyFor && over {
-				began = len(kept)
+			start = -1
+			if over {
+				start = len(kept)
 			}
 			over = false
 		}
+		if e.noted && start >= 0 {
+			if !e.starts {
+				kept[start].noted = true
+			}
+			if e.onlyFor {
+				began = start
+			}
+		}
 		if e.work {
-			began = -1
+			began, start = -1, -1
 		}
 		kept = append(kept, e)
 		if !e.ended {
@@ -153,7 +167,7 @@ func withoutNotices(all []event) []event {
 		if began >= 0 && !strings.Contains(lastReply(kept[began:]), "?") {
 			kept = kept[:began]
 		}
-		began, over = -1, true
+		began, start, over = -1, -1, true
 	}
 	if began < 0 {
 		return kept
@@ -181,4 +195,12 @@ func lastReply(events []event) string {
 		return text
 	}
 	return reply
+}
+
+func failureLine(message string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(message), "\n")
+	if text := []rune(line); len(text) > failureMax {
+		return string(text[:failureMax-1]) + "…"
+	}
+	return line
 }

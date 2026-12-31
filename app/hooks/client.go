@@ -11,6 +11,8 @@ import (
 	"slices"
 	"syscall"
 	"time"
+
+	"github.com/umputun/agterm-hub/app/transcript"
 )
 
 const (
@@ -73,7 +75,7 @@ func (c *client) run(ctx context.Context, stdin io.Reader, at float64) int {
 	if !ok || in.Conversation == "" {
 		return 0
 	}
-	if c.Hook == codexPrompt && !in.signal() {
+	if c.Hook == codexPrompt && !in.codexPrompt() {
 		return 0
 	}
 	if c.Hook == Tool && in.Tool != toolAsk {
@@ -92,8 +94,7 @@ func (c *client) run(ctx context.Context, stdin io.Reader, at float64) int {
 		return c.question(ctx, request)
 	}
 	if c.Hook == codexPrompt {
-		code, _ := c.ask(ctx, request, true)
-		return code
+		return c.prompt(ctx, request)
 	}
 	if c.Hook != Wait {
 		code, _ := c.ask(ctx, request, false)
@@ -171,7 +172,7 @@ func (c *client) needed(data []byte, in payload) json.RawMessage {
 	if in.Tool != toolAsk && in.Tool != toolBash {
 		delete(fields, "tool_input")
 	}
-	if c.Hook == Wait {
+	if c.Hook == Wait || c.Hook == codexPrompt && in.Prompt != transcript.CodexSignal {
 		delete(fields, "prompt")
 		delete(fields, "last_assistant_message")
 	}
@@ -248,4 +249,14 @@ func (c *client) rest(ctx context.Context, pause time.Duration) bool {
 		pause -= step
 	}
 	return c.claude()
+}
+
+func (c *client) prompt(ctx context.Context, request []byte) int {
+	// retry a missing socket, never a lost reply that may have carried mail.
+	until := time.Now().Add(reconnectTime)
+	code, err := c.ask(ctx, request, true)
+	for absent(err) && time.Now().Before(until) && c.rest(ctx, c.pause) {
+		code, err = c.ask(ctx, request, true)
+	}
+	return code
 }

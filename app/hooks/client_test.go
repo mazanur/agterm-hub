@@ -312,3 +312,32 @@ func TestClient_APauseGrowsAndEndsWithClaude(t *testing.T) {
 	c.parent = 8
 	assert.False(t, c.rest(t.Context(), time.Hour))
 }
+
+func TestClient_CodexLearnsTheThreadAfterARestartWithoutSendingThePrompt(t *testing.T) {
+	e := newEnv(t)
+	e.stop()
+	p := e.process(event(codexPrompt, 0, fields{"hook_event_name": "UserPromptSubmit", "session_id": thread, "transcript_path": "/logs/rollout-date-" + thread + ".jsonl", "prompt": "a private question"}))
+	missing := make(chan struct{}, 1)
+	p.Parent = func() int {
+		select {
+		case missing <- struct{}{}:
+		default:
+		}
+		return 7
+	}
+	p.begin(t.Context())
+	select {
+	case <-missing:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the hook did not retry")
+	}
+	asked := server(t, e.socket, "{}")
+	require.Zero(t, p.ends(t))
+	select {
+	case req := <-asked:
+		assert.Contains(t, req, thread)
+		assert.NotContains(t, req, "a private question")
+	case <-time.After(5 * time.Second):
+		t.Fatal("no prompt hook")
+	}
+}

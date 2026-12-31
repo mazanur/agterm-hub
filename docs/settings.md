@@ -58,10 +58,13 @@ the entry under `[permissions.work.network.unix_sockets]` for the default state 
 "/Users/USER/Library/Application Support/agterm-hub/hub.sock" = "allow"
 ```
 
-Use the absolute path for your user. This lets commands under that profile reach the hub control
-socket. Only allow it for a profile you trust. The hub does not change your permission profile.
+Use the absolute path for your user. Any command under this profile can act as another session or as
+the supervisor, send messages to other tasks and stop the hub. While a user request is open,
+it can even start a task outside the sandbox. Only grant this access to a profile you trust.
+The hub does not change your permission profile.
 Keep Codex launcher flags in the setting, not hidden in a wrapper that also runs for `queue`.
 Only tasks the hub starts get this hook. A separate Codex session cannot be added as a running task.
+The supervisor can ask other Claude sessions for help. It cannot ask a Codex session that way.
 
 The launch command and later queue calls carry a fixed prompt. The hook gets the waiting text
 for its session, pane and thread from the hub. New messages can wait for the current turn to end.

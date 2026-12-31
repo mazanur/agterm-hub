@@ -25,10 +25,35 @@ func TestReader_CodexTurns(t *testing.T) {
 {"type":"event_msg","timestamp":2,"payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"text":"check the page"}]}}}
 `
 	assert.Equal(t, Running, read(start).State)
+	failed := read(start + `{"type":"event_msg","timestamp":3,"payload":{"type":"task_complete","error":{"message":"  limit reached\nmore details"}}}` + "\n")
+	assert.Equal(t, Stopped, failed.State)
+	assert.Equal(t, "limit reached", failed.Failure)
 	turn := read(start + `{"type":"event_msg","timestamp":3,"payload":{"type":"task_complete","last_agent_message":"fixed"}}` + "\n")
 	assert.Equal(t, Ended, turn.State)
 	assert.Equal(t, "fixed", turn.Reply)
 	assert.Equal(t, "fixed", turn.Said)
 	assert.Equal(t, "check the page", turn.LastTyped().Text)
 	assert.Equal(t, Stopped, read(start+`{"type":"event_msg","timestamp":4,"payload":{"type":"turn_aborted"}}`+"\n").State)
+}
+
+func TestReader_CodexNoticesLeaveTheLastReply(t *testing.T) {
+	dir := t.TempDir()
+	folder := dir + "/sessions/2026/07/18"
+	require.NoError(t, os.MkdirAll(folder, 0o700))
+	const id = "00000000-1234-7000-8000-123456789abc"
+	path := folder + "/rollout-date-" + id + ".jsonl"
+	rows := `{"type":"event_msg","timestamp":1,"payload":{"type":"task_started"}}
+{"type":"event_msg","timestamp":2,"payload":{"type":"task_complete","last_agent_message":"the answer"}}
+{"type":"event_msg","timestamp":3,"payload":{"type":"task_started"}}
+{"type":"response_item","timestamp":4,"payload":{"type":"message","role":"developer","content":[{"text":"` + CodexNotice + `\nnew note"}]}}
+{"type":"event_msg","timestamp":5,"payload":{"type":"task_complete","last_agent_message":"noted"}}
+`
+	require.NoError(t, os.WriteFile(path, []byte(rows), 0o600))
+	found, ok := Find([]string{dir}, id)
+	require.True(t, ok)
+	assert.Equal(t, path, found)
+	turn, err := New(Labels{}, nil).Turn(found, Look{})
+	require.NoError(t, err)
+	assert.Equal(t, "the answer", turn.Reply)
+	assert.InDelta(t, 2.0, turn.Ended, 0.001)
 }

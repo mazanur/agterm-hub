@@ -40,7 +40,7 @@ func (w *Window) starting(ctx context.Context, t store.Task, l *look) (startStat
 	}
 	path := w.Hooks.Log(s.PaneID(left))
 	conversation := stem(path)
-	if (transcript.CodexThread(path) != "") != codex {
+	if (transcript.CodexThread(path) != "") != codex || codex && !taskHook(s.Program(left)) {
 		conversation = ""
 	}
 	other := again && conversation != "" && conversation != reopen.Conversation
@@ -55,6 +55,11 @@ func (w *Window) starting(ctx context.Context, t store.Task, l *look) (startStat
 		}
 		return startWaits, nil
 	}
+	return w.awaitStart(ctx, t, s, again, other)
+}
+
+func (w *Window) awaitStart(ctx context.Context, t store.Task, s *agterm.Session, again, other bool) (startState, error) {
+	codex := t.Codex != ""
 	asks, err := w.Sessions.Trust(ctx, w.place(), t.Session)
 	if err != nil {
 		return startFailed, fmt.Errorf("look at the session of task %d: %w", t.ID, err)
@@ -67,7 +72,12 @@ func (w *Window) starting(ctx context.Context, t store.Task, l *look) (startStat
 		w.began[t.ID] = w.now()
 	}
 	switch late := w.now() > w.began[t.ID]+startSeconds; {
-	case late && other:
+	case late && again && codex && (other || !taskHook(s.Program(left))):
+		if err := w.Store.Unopened(ctx, t.ID, "The Codex session is no longer running this task"); err != nil {
+			return startFailed, fmt.Errorf("pause task %d again: %w", t.ID, err)
+		}
+		return startFailed, nil
+	case late && (other || again && codex):
 		// Claude's own dialog can start a new one, which must not get what the user wrote for this one
 		return startFailed, w.notReopened(ctx, t)
 	case late:
@@ -93,10 +103,12 @@ func (w *Window) noClaude(ctx context.Context, t store.Task, there, again, added
 	// a session that a job opens while the display sleeps gets its shell only when the display wakes
 	case there && (added || w.now() < max(t.Created, t.Reported, sent)+startSeconds):
 		return startWaits, nil
+	case again && there && t.Codex != "":
+		err = w.Store.Unopened(ctx, t.ID, "The Codex session is no longer running this task")
 	case again && there:
 		err = w.notReopened(ctx, t)
 	case again:
-		err = w.Store.Unopened(ctx, t.ID, "Its session was closed before its Claude started")
+		err = w.Store.Unopened(ctx, t.ID, "Its session was closed before its agent started")
 	case there:
 		// a Claude started there later is about something else and must not get the message
 		err = w.Store.BindConversation(ctx, t.ID, store.Bound{Conversation: store.NeverStarted})
@@ -113,7 +125,7 @@ func (w *Window) notReopened(ctx context.Context, t store.Task) error {
 	if err := w.Agterm.CloseChecked(ctx, w.id, t.Session); err != nil {
 		return fmt.Errorf("close the session of task %d: %w", t.ID, err)
 	}
-	if err := w.Store.Unopened(ctx, t.ID, "Its Claude did not start with that conversation"); err != nil {
+	if err := w.Store.Unopened(ctx, t.ID, "Its agent did not start with that conversation"); err != nil {
 		return fmt.Errorf("pause task %d again: %w", t.ID, err)
 	}
 	return nil

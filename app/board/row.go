@@ -288,6 +288,17 @@ func (w *Window) row(ctx context.Context, t store.Task, l *look, lines []store.E
 		r.State, r.Again, r.Why, r.Line = store.StageStopped, true, whyUnstarted, handed.Reason
 		return r, nil
 	}
+	if t.Codex != "" {
+		for _, e := range slices.Backward(lines) {
+			if e.Kind == store.KindContinued && e.State == store.StateFailed {
+				r.State, r.Line, r.Dialog = rowNeeds, e.Reason, left
+				return r, nil
+			}
+			if e.Kind == store.KindContinued || e.Author == store.AuthorUser || isReport(e) {
+				break
+			}
+		}
+	}
 	s.midway = midway
 	return w.liveRow(ctx, t, s, l, lines, r, sending)
 }

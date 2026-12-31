@@ -1,7 +1,6 @@
 package sessions
 
 import (
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -93,7 +92,7 @@ func program(args []string) string { return config.Foreground(args) }
 // nameOf is the program that a command line starts, "" for none.
 func nameOf(line string) string {
 	if words := config.Command(line); len(words) > 0 {
-		return filepath.Base(words[0])
+		return config.Foreground(words)
 	}
 	return ""
 }
@@ -118,14 +117,14 @@ func (s *Sessions) codex(line string, o Opening) (agents, error) {
 	}
 	original := line
 	args := config.Command(line)
-	if len(args) == 0 {
+	if config.Launcher(line) == "" {
 		return agents{}, refused("no command for Codex is set")
 	}
 	if !slices.Contains(args, "--no-daemon") {
 		line += " --no-daemon"
 	}
 	cmd := quoted(s.p.Program) + " hook codex"
-	hook := `hooks.UserPromptSubmit=[{hooks=[{type="command",timeout=45,additionalContextLimit=16000,command=` + strconv.Quote(cmd) + `}]}]`
+	hook := `hooks.UserPromptSubmit=[{hooks=[{type="command",timeout=` + strconv.Itoa(transcript.CodexHookSeconds) + `,additionalContextLimit=16000,command=` + strconv.Quote(cmd) + `}]}]`
 	line += " -c " + quoted(hook)
 	if id != "" {
 		line += " resume " + quoted(id)

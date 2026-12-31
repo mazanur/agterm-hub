@@ -3,9 +3,15 @@ package transcript
 import (
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
-var rollout = regexp.MustCompile(`^rollout-.*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$`)
+const threadID = `[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}`
+
+var (
+	rollout    = regexp.MustCompile(`^rollout-.*-(` + threadID + `)\.jsonl$`)
+	threadName = regexp.MustCompile(`^` + threadID + `$`)
+)
 
 // CodexThread is the id at the end of a Codex rollout name, empty for another log.
 func CodexThread(path string) string {
@@ -19,7 +25,14 @@ type codexEvent struct {
 	Type    string `json:"type"`
 	Last    string `json:"last_agent_message"`
 	Message string `json:"message"`
-	Item    struct {
+	Error   *struct {
+		Message string `json:"message"`
+	} `json:"error"`
+	Role    string `json:"role"`
+	Content []struct {
+		Text string `json:"text"`
+	} `json:"content"`
+	Item struct {
 		Type    string `json:"type"`
 		Content []struct {
 			Text string `json:"text"`
@@ -34,6 +47,10 @@ func (c codexEvent) event(at float64, off int64) (event, bool) {
 	case "task_started":
 		e.starts = true
 	case "task_complete":
+		if c.Error != nil {
+			e.parts = []part{{kind: partFailed, text: failureLine(c.Error.Message)}}
+			break
+		}
 		e.ended = true
 		if c.Last != "" {
 			e.claude, e.words = true, true
@@ -42,14 +59,14 @@ func (c codexEvent) event(at float64, off int64) (event, bool) {
 	case "turn_aborted":
 		e.parts = []part{{kind: partCut}}
 	case "error":
-		msg := []rune(c.Message)
-		e.parts = []part{{kind: partFailed, text: string(msg[:min(failureMax, len(msg))])}}
+		e.parts = []part{{kind: partFailed, text: failureLine(c.Message)}}
 	case "item_completed":
 		if c.Item.Type != "UserMessage" {
 			return event{}, false
 		}
 		for _, block := range c.Item.Content {
 			if block.Text != "" && block.Text != CodexSignal {
+				e.work = true
 				e.typed = &Text{At: at, Text: block.Text}
 				break
 			}
@@ -61,5 +78,19 @@ func (c codexEvent) event(at float64, off int64) (event, bool) {
 	return e, true
 }
 
+// CodexHookSeconds covers the reconnect and bind waits of the hook and its receipt.
+const CodexHookSeconds = 45
+
 // CodexSignal starts a turn without exposing a message on the command line.
 const CodexSignal = "Read the pending task from the agterm-hub hook. If no message arrived, do nothing and say so."
+
+// CodexNotice labels hook context made entirely of notes, including a tell.
+const CodexNotice = "agterm-hub notices only:"
+
+// the prompt hook adds a developer message after task_started, before the reply.
+func (c codexEvent) context(at float64, off int64) (event, bool) {
+	if c.Type == "message" && c.Role == "developer" && len(c.Content) > 0 && strings.HasPrefix(c.Content[0].Text, CodexNotice+"\n") {
+		return event{at: at, off: off, noted: true, onlyFor: true}, true
+	}
+	return event{}, false
+}

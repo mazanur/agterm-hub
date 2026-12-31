@@ -155,45 +155,86 @@ func shellWords(line string) []shellWord {
 	return res
 }
 
+// programIndex keeps a script or a package with its interpreter. Never call a
+// runner with "queue" in place of a package when its options are ambiguous.
+func programIndex(args []string) int {
+	if len(args) == 0 {
+		return -1
+	}
+	i := 1
+	switch filepath.Base(args[0]) {
+	case "npx", "bunx":
+		for i < len(args) && (args[i] == "-y" || args[i] == "--yes" || args[i] == "--no-install") {
+			i++
+		}
+	case "node", "nodejs", "bun", "python", "python3", "ruby", "perl", "sh", "bash", "zsh", "dash", "ksh", "fish":
+	case "npm", "pnpm", "yarn", "deno":
+		if len(args) < 2 || (args[1] != "exec" && args[1] != "dlx" && args[1] != "run") {
+			return -1
+		}
+		i++
+	default:
+		return 0
+	}
+	if i < len(args) && args[i] == "--" {
+		i++
+	}
+	if i >= len(args) || args[i] == "" || strings.HasPrefix(args[i], "-") {
+		return -1
+	}
+	return i
+}
+
 // Foreground identifies a program by its executable or the script its interpreter runs.
-// A prompt, an option or a file passed to another program can also name an agent.
 func Foreground(args []string) string {
 	if len(args) == 0 {
 		return ""
 	}
 	head := filepath.Base(args[0])
-	if len(args) < 2 {
+	switch head {
+	case "sh", "bash", "zsh", "dash", "ksh", "fish":
+		if len(args) > 2 && args[1] == "-c" {
+			return Foreground(Command(args[2]))
+		}
+	}
+	i := programIndex(args)
+	if i <= 0 {
 		return head
 	}
-	switch head {
-	case "node", "nodejs":
-		if base := filepath.Base(args[1]); base == "codex" || base == "codex.js" {
-			return "codex"
-		}
-	case "sh", "bash", "zsh", "dash", "ksh", "fish":
-		if args[1] == "-c" {
-			if len(args) > 2 {
-				if words := Command(args[2]); len(words) > 0 {
-					return filepath.Base(words[0])
-				}
-			}
-			return ""
-		}
-		return filepath.Base(args[1])
+	name := filepath.Base(args[i])
+	if name == "codex.js" || strings.HasPrefix(name, "codex@") {
+		return "codex"
 	}
-	return head
+	return name
 }
 
 // Launcher keeps the environment and the program of a shell line. Flags for the
 // interactive terminal would make a separate queue command fail.
 func Launcher(line string) string {
 	args := Command(line)
-	if len(args) == 0 {
+	i := programIndex(args)
+	if i < 0 {
 		return ""
 	}
-	if len(args) == 1 {
+	if i+1 == len(args) {
 		return line
 	}
 	all := shellWords(line)
-	return strings.TrimSpace(line[:all[len(all)-len(args)+1].start])
+	return strings.TrimSpace(line[:all[len(all)-len(args)+i+1].start])
+}
+
+// CodexHome is the folder set explicitly before the Codex program, if any.
+func CodexHome(line, home string) string {
+	all := shellWords(line)
+	for i := len(all) - len(Command(line)) - 1; i >= 0; i-- {
+		if dir, ok := strings.CutPrefix(all[i].text, "CODEX_HOME="); ok {
+			if strings.HasPrefix(dir, "~/") {
+				return filepath.Join(home, dir[2:])
+			}
+			if filepath.IsAbs(dir) {
+				return dir
+			}
+		}
+	}
+	return ""
 }

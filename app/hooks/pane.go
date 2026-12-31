@@ -33,14 +33,14 @@ type pane struct {
 	ID string `json:"id"`
 	talk
 
-	attempts int
-	queued   float64 // time of a Codex wake still awaiting its hook
-	waiter   *waiter
-	hands    chan struct{} // full while a hook of this pane shows mail, used without the lock and so never set again
+	waiter *waiter
+	hands  chan struct{} // full while a hook of this pane shows mail, used without the lock and so never set again
 }
 
 // talk is what a pane keeps only as long as its conversation.
 type talk struct {
+	Queued       float64            `json:"queued,omitempty"` // time of a Codex wake awaiting its hook
+	Attempts     int                `json:"attempts,omitempty"`
 	Window       string             `json:"window"`
 	Session      string             `json:"session"`
 	Slot         string             `json:"slot"`
@@ -104,7 +104,7 @@ func (p *pane) follows(e Event, in payload, now float64) bool {
 			return false
 		}
 		p.letGo()
-		p.queued, p.attempts = 0, 0
+
 		p.talk = talk{Conversation: in.Conversation, Since: e.At}
 	}
 	old := before(e.At, p.seen, now)
@@ -120,6 +120,9 @@ func (p *pane) follows(e Event, in payload, now float64) bool {
 
 // own is what an event of the Claude itself changes.
 func (p *pane) own(e Event, in payload, now float64) {
+	if e.Hook == codexPrompt && in.Prompt != transcript.CodexSignal && !p.late(e.At, now) {
+		p.Queued, p.Attempts = 0, 0
+	}
 	if p.twin(e, in) {
 		return
 	}
@@ -320,27 +323,44 @@ func (b *Broker) Listens(paneID string) bool {
 }
 
 // Takes is whether something will read the mail of a pane: its waiter, or the turn t of its log that runs, or one that
-// just began and is not in the log yet.
+// just began and is not in the log yet. For Codex it re-arms a lost wake once
+// the running turn has ended. A failed text must not disarm the next one.
 func (b *Broker) Takes(paneID string, t transcript.Turn) bool {
+	b.mu.Lock()
+	changed := false
+	defer func() {
+		b.mu.Unlock()
+		if changed {
+			b.save()
+		}
+	}()
+	p := b.panes[paneID]
+	if p != nil && transcript.CodexThread(p.Log) != "" {
+		// a queued prompt can wait behind a whole turn, including across a hub restart.
+		if p.waiter != nil || p.Queued == 0 {
+			return true
+		}
+		if t.Started > p.Queued {
+			p.Queued, p.Attempts = 0, 0
+			changed = true
+			return true
+		}
+		if t.State == transcript.Running || b.now() < max(t.Ended, p.Queued)+startSeconds {
+			return true
+		}
+		p.Queued = 0
+		changed = true
+		if p.Attempts >= 2 {
+			p.Attempts = 0
+			return false
+		}
+		return true
+	}
 	if t.State == transcript.Running {
 		return true
 	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	p := b.panes[paneID]
 	if p == nil {
 		return false
-	}
-	if transcript.CodexThread(p.Log) != "" {
-		// A queued prompt can legitimately wait behind a whole turn.
-		if p.waiter != nil || p.queued == 0 || b.now() < max(t.Ended, p.queued)+startSeconds {
-			return true
-		}
-		if p.attempts >= 2 {
-			return false
-		}
-		p.queued = 0
-		return true
 	}
 	if p.Busy == 0 {
 		return p.waiter != nil
@@ -364,7 +384,8 @@ func (b *Broker) CutOff(paneID string, t transcript.Turn, typed float64) bool {
 }
 
 // Deliver says that there is mail in the record for a pane. With wake it goes also to a session whose turn CutOff found
-// to be cut off, but not to one where another turn began since.
+// to be cut off, but not to one where another turn began since. A Codex wake
+// starts a turn, so the board checks its rollout before calling Deliver.
 func (b *Broker) Deliver(paneID string, wake bool) {
 	b.mu.Lock()
 	p := b.panes[paneID]
@@ -377,13 +398,16 @@ func (b *Broker) Deliver(paneID string, wake bool) {
 		p.bounds(0, now, now)
 	}
 	p.news()
-	if p.waiter == nil && b.Signal != nil && transcript.CodexThread(p.Log) != "" && p.queued == 0 {
-		p.queued = b.now()
-		p.attempts++
-		go b.signal(store.Caller{Window: p.Window, Session: p.Session, Pane: p.ID, Conversation: p.Conversation})
-	}
+	codex := transcript.CodexThread(p.Log) != ""
+	notify := p.waiter == nil && b.Signal != nil && codex && p.Queued == 0
+	by := store.Caller{Window: p.Window, Session: p.Session, Pane: p.ID, Conversation: p.Conversation}
 	b.mu.Unlock()
-	b.save()
+	if notify {
+		b.queue(p, by)
+	}
+	if !codex {
+		b.save()
+	}
 }
 
 // Status is what the Claude in the left pane of a session does by its own hooks: active, blocked, completed or idle, ""

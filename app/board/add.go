@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -71,6 +72,9 @@ func (w *Window) Add(ctx context.Context, a Adding) (said string, here bool, err
 func (w *Window) joining(ctx context.Context, a Adding, s *agterm.Session, l *look) (store.Joining, error) {
 	if s.RemoteHost != "" || s.Content == "page" {
 		return store.Joining{}, refuse("Only a session of this Mac with a terminal can be added")
+	}
+	if w.agent(s, left) == screen.Codex {
+		return store.Joining{}, refuse("Only Codex tasks started by the hub have its mail hook and can be followed")
 	}
 	// a session made a moment ago, or while the display sleeps, has no pane yet
 	pane := s.PaneID(left)

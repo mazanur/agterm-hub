@@ -159,9 +159,12 @@ func (s *Server) drafted() ([]int64, error) {
 	return res, nil
 }
 
-// folders are the config folders of all accounts, each once.
+// folders are the config folders with conversation logs.
 func folders(set config.Settings, home string) []string {
-	var res []string
+	res := []string{cmp.Or(os.Getenv("CODEX_HOME"), filepath.Join(home, ".codex"))}
+	if dir := config.CodexHome(set.Codex, home); dir != "" && dir != res[0] {
+		res = append(res, dir)
+	}
 	for _, a := range set.Accounts(home) {
 		if !slices.Contains(res, a.Folder) {
 			res = append(res, a.Folder)
@@ -248,7 +251,7 @@ func (s *Server) signalCodex(by store.Caller) error {
 	_, err = s.Run.Run(ctx, program.Command{Model: config.Account{Line: line},
 		Args: []string{"queue", "--thread", by.Conversation, "--message", transcript.CodexSignal}, Limit: 10 * time.Second})
 	if err != nil {
-		return fmt.Errorf("queue a task notification: %w", err)
+		return fmt.Errorf("queue a task notification: %s", program.Tail(err))
 	}
 	return nil
 }

@@ -63,12 +63,30 @@ func TestCommand(t *testing.T) {
 
 func TestLauncher_LeavesInteractiveFlagsOutOfQueue(t *testing.T) {
 	for line, want := range map[string]string{
-		"codex --no-daemon":                                      "codex",
-		"codex -m model --sandbox workspace-write":               "codex",
-		`env CODEX_HOME='/home/user/a b' '/bin/my codex' -c x=y`: `env CODEX_HOME='/home/user/a b' '/bin/my codex'`,
-		"/opt/bin/codex":                                         "/opt/bin/codex",
-		" ":                                                      "",
+		"npx @openai/codex --no-daemon":                               "npx @openai/codex",
+		"bunx @openai/codex -m fast":                                  "bunx @openai/codex",
+		"env CODEX_HOME=/tmp/demo npx -y @openai/codex@latest -c a=b": "env CODEX_HOME=/tmp/demo npx -y @openai/codex@latest",
+		"node '/opt/my tools/codex.js' -m model":                      "node '/opt/my tools/codex.js'",
+		"npx":                                                         "",
+		"npx --package x codex":                                       "",
+		"node -e foo":                                                 "",
+		"codex --no-daemon":                                           "codex",
+		"codex -m model --sandbox workspace-write":                    "codex",
+		`env CODEX_HOME='/home/user/a b' '/bin/my codex' -c x=y`:      `env CODEX_HOME='/home/user/a b' '/bin/my codex'`,
+		"/opt/bin/codex":                                              "/opt/bin/codex",
+		" ":                                                           "",
 	} {
 		assert.Equal(t, want, Launcher(line), line)
+	}
+}
+
+func TestCodexHome(t *testing.T) {
+	for line, want := range map[string]string{
+		"codex -c x=y": "",
+		"env CODEX_HOME='/work/other account' codex --no-daemon": "/work/other account",
+		"CODEX_HOME=~/other node /opt/codex.js":                  "/home/user/other",
+		"codex 'CODEX_HOME=/wrong'":                              "",
+	} {
+		assert.Equal(t, want, CodexHome(line, "/home/user"), line)
 	}
 }

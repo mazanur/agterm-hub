@@ -69,7 +69,8 @@ and decides where it belongs: a new task in one of your projects, a remark to a 
 it can answer. It does none of the work itself. A text you type in a task whose session is open skips it and goes
 straight to the agent there.
 
-**3. The task gets a session.** It is a companion, which agterm lists under the session of the project. Claude Code or\nCodex starts there with your words. Only a Claude task can copy a second agent from its project.
+**3. The task gets a session.** It is a companion, which agterm lists under the session of the project. Claude Code or
+Codex starts there with your words. Only a Claude task can copy a second agent from its project.
 
 **4. The hub shows how it goes.** Tool calls, diffs and logs stay in the terminal. What reaches the hub is the stage,
 the steps, what the agent says and how much is left. Finished steps stay in the conversation. To watch the agent itself,
@@ -242,11 +243,11 @@ session of Claude Code is enough: the agent finds the setting, changes it and ch
 
 ## Good to know
 
-- **Cost.** The supervisor, each task and each chat run on your Claude subscription, and so do the summaries and the
-  judge of the lists. The supervisor adds little: in daily use it takes less than 3% of all tokens.
+- **Cost.** Codex tasks use your Codex account. The supervisor, Claude tasks, chats and summaries use Claude.
+  The judge uses the account you chose for it. The supervisor adds little: in daily use it takes less than 3% of all tokens.
 - **Approvals.** The agents ask before what your own rules and settings make them ask for, and you answer, or autopilot
-  does where you switched it on. The hub allows two things by itself: a session runs the commands of `agterm-hub` that
-  report to the page, and the supervisor reads and searches files, both without asking you.
+  does where you switched it on. For Claude, the hub allows sessions to report to the page and the supervisor to
+  read and search files without asking. Codex applies its own permission rules to reports too.
 - **What leaves your Mac.** There is no service behind the hub that gets your data. Your agents send what they always
   send. Beside them the hub starts Claude by itself for two things: to judge the threads of the lists, and to sum up
   reviews and long commands. `judge = rules` and `summaries = false` switch these off. With `gh` and `glab` it checks that

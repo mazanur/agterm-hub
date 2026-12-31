@@ -2,6 +2,7 @@ package hooks
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -9,6 +10,7 @@ import (
 	log "github.com/go-pkgz/lgr"
 
 	"github.com/umputun/agterm-hub/app/store"
+	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
@@ -43,7 +45,16 @@ func (b *Broker) wait(ctx context.Context, e Event) (reply Reply, settle func(go
 	for {
 		mail, err := b.offer(ctx, p, w)
 		if mail != nil {
-			return Reply{Stderr: mail.text + "\n", Code: wakesCode}, func(got bool) {
+			text := mail.text
+			if w.thread != "" && !slices.ContainsFunc(mail.shown, func(m store.Message) bool { return m.Kind != store.MailNotice && m.Kind != store.MailTell }) {
+				text = transcript.CodexNotice + "\n" + text
+			}
+			return Reply{Stderr: text + "\n", Code: wakesCode}, func(got bool) {
+				if w.thread != "" {
+					b.settle(p, mail, got)
+					b.leave(p, w, got)
+					return
+				}
 				// a turn that mail starts can come without a hook of its own
 				b.leave(p, w, got)
 				b.settle(p, mail, got)
@@ -94,6 +105,11 @@ func (b *Broker) leave(p *pane, w *waiter, woke bool) {
 	b.mu.Lock()
 	if p.waiter == w {
 		p.waiter = nil
+		if w.thread != "" && p.Conversation == w.thread {
+			p.Queued, p.Attempts = 0, 0
+		}
+	} else if w.thread != "" {
+		woke = false
 	}
 	if woke {
 		now := b.now()
@@ -101,7 +117,7 @@ func (b *Broker) leave(p *pane, w *waiter, woke bool) {
 		p.says(statusActive, now, now)
 	}
 	b.mu.Unlock()
-	if woke {
+	if woke || w.thread != "" {
 		b.save()
 	}
 }

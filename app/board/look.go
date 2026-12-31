@@ -100,7 +100,7 @@ func (w *Window) agent(s *agterm.Session, slot string) screen.Agent {
 	switch {
 	case base == "":
 		return ""
-	case base == "codex" || base == command(set.Codex):
+	case base == "codex" || base == command(set.Codex) || taskHook(args):
 		return screen.Codex
 	case base == "agy" || base == command(set.Agy):
 		return screen.Agy
@@ -120,7 +120,7 @@ func command(line string) string {
 	if len(words) == 0 {
 		return ""
 	}
-	return filepath.Base(words[0])
+	return config.Foreground(words)
 }
 
 // claude tells whether a session has a Claude in its left pane.
@@ -131,9 +131,20 @@ func (w *Window) claude(s *agterm.Session) bool {
 	return w.agent(s, left) == screen.Claude
 }
 
+// taskHook distinguishes a launcher of a task, even after a settings change,
+// from a fresh Codex that inherited the pane but has no hub hook.
+func taskHook(args []string) bool {
+	for i, arg := range args {
+		if i > 0 && args[i-1] == "-c" && strings.HasPrefix(arg, "hooks.UserPromptSubmit=") && strings.Contains(arg, " hook codex") {
+			return true
+		}
+	}
+	return false
+}
+
 func (w *Window) leading(s *agterm.Session, t store.Task) bool {
 	if t.Codex != "" {
-		return s != nil && s.PaneID(left) == t.Pane && w.agent(s, left) == screen.Codex
+		return s != nil && s.PaneID(left) == t.Pane && (w.agent(s, left) == screen.Codex || config.Foreground(s.Program(left)) == command(t.Codex))
 	}
 	return w.claude(s)
 }
@@ -145,7 +156,7 @@ func (w *Window) executor(s *agterm.Session) bool {
 	}
 	path := w.Hooks.Log(s.PaneID(left))
 	if transcript.CodexThread(path) != "" {
-		return w.agent(s, left) == screen.Codex
+		return taskHook(s.Program(left))
 	}
 	return w.claude(s)
 }
@@ -212,6 +223,9 @@ func (w *Window) left(t store.Task, l *look) bool {
 		return true
 	}
 	log := w.Hooks.Log(s.PaneID(left))
+	if transcript.CodexThread(log) != "" && !taskHook(s.Program(left)) {
+		return true
+	}
 	return log != "" && stem(log) != t.Conversation && w.executor(s)
 }
 
@@ -236,7 +250,7 @@ func moved(t store.Task) bool { return t.Result > 0 && t.Stage == store.StageMov
 func (w *Window) turn(log string, typed bool) (transcript.Turn, error) {
 	res, err := w.Logs.Turn(log, transcript.Look{Asked: w.Hooks.Asked(stem(log)), Typed: typed})
 	if err != nil {
-		return res, fmt.Errorf("read what its Claude did: %w", err)
+		return res, fmt.Errorf("read what its agent did: %w", err)
 	}
 	return res, nil
 }

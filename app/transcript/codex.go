@@ -99,3 +99,7 @@ func (c codexEvent) context(at float64, off int64) (event, bool) {
 	}
 	return event{}, false
 }
+
+func (c *codexEvent) interrupted() bool {
+	return c.Type == "turn_aborted" || c.Type == "error" || c.Type == "task_complete" && c.Error != nil
+}

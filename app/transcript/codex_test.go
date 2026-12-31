@@ -75,3 +75,16 @@ func TestReader_CodexNoticesLeaveTheLastReply(t *testing.T) {
 		assert.Equal(t, "noted", turn.Reply)
 	}
 }
+
+func TestReader_CodexStopBeforeTheTail(t *testing.T) {
+	path := t.TempDir() + "/rollout-date-00000000-1234-7000-8000-000000000001.jsonl"
+	rows := `{"type":"event_msg","timestamp":2,"payload":{"type":"turn_aborted"}}
+{"type":"event_msg","timestamp":3,"payload":{"type":"task_started"}}
+{"type":"response_item","timestamp":4,"payload":{"type":"message","role":"assistant","content":[{"text":"` + strings.Repeat("x", 600000) + `"}]}}
+{"type":"event_msg","timestamp":5,"payload":{"type":"task_complete","last_agent_message":"done"}}
+`
+	require.NoError(t, os.WriteFile(path, []byte(rows), 0o600))
+	turn, err := New(Labels{}, nil).Turn(path, Look{})
+	require.NoError(t, err)
+	assert.InDelta(t, 2.0, turn.LastStop, 0.01)
+}

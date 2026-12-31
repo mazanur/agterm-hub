@@ -169,3 +169,32 @@ func TestBroker_AnEmptyTurnDoesNotAcknowledgeAMessage(t *testing.T) {
 		}
 	}
 }
+
+func TestBroker_CodexLaunchAndListenerAreSeparate(t *testing.T) {
+	e := newEnv(t)
+	ev := func(id, text string) Event {
+		return event(codexPrompt, 0, fields{"hook_event_name": "UserPromptSubmit", "session_id": id, "transcript_path": "rollout-date-" + id + ".jsonl", "prompt": text})
+	}
+	l := e.open(ev(thread, transcript.CodexSignal))
+	defer l.Close()
+	e.listens(true)
+	require.True(t, e.CodexStarted("P1", thread))
+	const other = "00000000-1234-7000-8000-000000000002"
+	e.tell(ev(other, "ordinary question"))
+	assert.Equal(t, other, transcript.CodexThread(e.Log("P1")))
+	assert.False(t, e.Listens("P1"))
+	assert.False(t, e.CodexStarted("P1", thread))
+	assert.False(t, e.CodexStarted("P1", other))
+}
+
+func TestBroker_CodexCanBindAfterRestartButHasNoLiveWaiter(t *testing.T) {
+	e := newEnv(t)
+	ev := event(codexPrompt, 0, fields{"hook_event_name": "UserPromptSubmit", "session_id": thread, "transcript_path": "rollout-date-" + thread + ".jsonl", "prompt": transcript.CodexSignal})
+	l := e.open(ev)
+	e.listens(true)
+	require.NoError(t, l.Close())
+	e.listens(false)
+	e.restart()
+	assert.True(t, e.CodexStarted("P1", thread))
+	assert.False(t, e.Listens("P1"))
+}

@@ -106,7 +106,10 @@ func (p *pane) follows(e Event, in payload, now float64) bool {
 			return false
 		}
 		p.letGo()
-
+		if p.waiter != nil && p.waiter.thread != "" {
+			close(p.waiter.over)
+			p.waiter = nil
+		}
 		p.talk = talk{Conversation: in.Conversation, Since: e.At}
 	}
 	old := before(e.At, p.seen, now)
@@ -313,13 +316,20 @@ func (b *Broker) Log(paneID string) string {
 	return ""
 }
 
-// Listens includes the initial Codex prompt while a round can still bind its
-// thread. A regular prompt updates the log but cannot authorize that binding.
+// CodexStarted ties the launch prompt to its thread even after the hook timed out.
+func (b *Broker) CodexStarted(paneID, thread string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	p := b.panes[paneID]
+	return p != nil && p.Conversation == thread && p.Initial
+}
+
+// Listens only counts a live waiter. A saved launch marker cannot take a message.
 func (b *Broker) Listens(paneID string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	p := b.panes[paneID]
-	return p != nil && (p.waiter != nil || p.Initial)
+	return p != nil && p.waiter != nil
 }
 
 // Takes is whether something will read the mail of a pane: its waiter, or the turn t of its log that runs, or one that

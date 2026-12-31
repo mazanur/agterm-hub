@@ -24,6 +24,7 @@ type tail struct {
 
 	// the part of the file that was read, and its last bytes, to see that they are still there
 	start, end int64
+	lastStop   float64 // a Codex interruption survives eviction of its row
 	last       []byte
 	events     []event
 	prs        map[string]bool // they stay when the rows they came from are let go
@@ -48,6 +49,12 @@ func (t *tail) read(limit, held int64) (events []event, cut bool, err error) {
 	}
 	if !same || t.start > from {
 		err = t.restart(f, from)
+		if err == nil && !same && CodexThread(t.path) != "" {
+			t.lastStop = 0
+			if t.end > 0 {
+				err = t.previousStop(io.NewSectionReader(f, 0, t.end))
+			}
+		}
 	}
 	if err != nil {
 		return nil, false, err
@@ -118,6 +125,9 @@ func (t *tail) readOn(f io.ReaderAt) (rest *event, err error) {
 			return nil
 		}
 		if says {
+			if r.Type == "event_msg" && r.Payload != nil && r.Payload.interrupted() {
+				t.lastStop = e.at
+			}
 			t.events = append(t.events, e)
 		}
 		if r.Type == rowPRLink {
@@ -157,4 +167,19 @@ func readAt(f io.ReaderAt, off int64, n int) ([]byte, error) {
 		err = nil
 	}
 	return buf[:got], err
+}
+
+// on the first read after opening or replacing a rollout, check just the
+// interruption records before the tail. Subsequent reads handle appends.
+func (t *tail) previousStop(r io.Reader) error {
+	return eachLine(r, func(line []byte) error {
+		if !bytes.Contains(line, []byte(`"turn_aborted"`)) && !bytes.Contains(line, []byte(`"error"`)) {
+			return nil
+		}
+		var logRow row
+		if decode(line, &logRow) && logRow.Type == "event_msg" && logRow.Payload != nil && logRow.Payload.interrupted() {
+			t.lastStop = float64(logRow.Timestamp)
+		}
+		return nil
+	})
 }

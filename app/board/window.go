@@ -178,6 +178,8 @@ type Params struct {
 	Settings  func() config.Settings
 	Now       func() time.Time
 	Since     float64 // when the server began, which the waiting hooks come back to within seconds
+	// CodexStarted checks that the launch prompt came from this exact thread.
+	CodexStarted func(pane, thread string) bool
 	// FindLog is the transcript of a conversation, false when it is gone
 	FindLog func(conversation, codex string) (string, bool)
 	// ReadFacts reads what the logs of these conversations say of the work in the spans, false when none is there

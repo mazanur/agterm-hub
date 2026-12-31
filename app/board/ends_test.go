@@ -684,6 +684,7 @@ func TestWindow_CodexReturnsTheTextStoppedByEsc(t *testing.T) {
 				b.works(task)
 				b.deaf[task.Pane] = false
 				b.hooks.ListensFunc = func(string) bool { return false }
+				b.CodexStarted = func(pane, thread string) bool { return pane == task.Pane && thread == task.Conversation }
 				id := b.aLine(store.Entry{Task: task.ID, Author: store.AuthorUser, Kind: store.KindText, Text: "old text", State: store.StateOpen})
 				_, err := b.Store.Post(b.ctx(), store.Message{Kind: kind, Text: "old text", Task: &task.ID, Log: id, Session: task.Session, Pane: task.Pane, Conversation: task.Conversation})
 				require.NoError(t, err)

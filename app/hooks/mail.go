@@ -42,6 +42,9 @@ func (b *Broker) wait(ctx context.Context, e Event) (reply Reply, settle func(go
 	if w == nil {
 		return Reply{}, nil
 	}
+	if w.thread != "" {
+		b.save()
+	}
 	for {
 		mail, err := b.offer(ctx, p, w)
 		if mail != nil {

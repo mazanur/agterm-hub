@@ -46,7 +46,7 @@ func (w *Window) starting(ctx context.Context, t store.Task, l *look) (startStat
 	}
 	other := again && conversation != "" && conversation != reopen.Conversation
 	// an ordinary prompt may come from /new. Only the launch hook or the saved resume id identifies this task.
-	if conversation != "" && !other && (added || codex && again || w.Hooks.Listens(s.PaneID(left))) {
+	if conversation != "" && !other && (added || w.mayBind(s.PaneID(left), conversation, codex, again)) {
 		b := store.Bound{Conversation: conversation, Pane: s.PaneID(left)}
 		if b.Companions, err = w.companions(ctx, t, b.Conversation, l); err != nil {
 			return startFailed, err
@@ -455,4 +455,11 @@ func (w *Window) alive(t store.Task, lines []store.Entry, l *look) bool {
 	}
 	turn, err := w.turn(w.Hooks.Log(t.Pane), false)
 	return err == nil && turn.State != transcript.Stopped && store.Handed(lines).State != store.StateFailed
+}
+
+func (w *Window) mayBind(pane, conversation string, codex, again bool) bool {
+	if codex {
+		return again || w.CodexStarted != nil && w.CodexStarted(pane, conversation)
+	}
+	return w.Hooks.Listens(pane)
 }

@@ -140,6 +140,7 @@ func (s *session) read(limit, far int64, asked *Asked) (Turn, bool, error) {
 	}
 	events := withoutNotices(all)
 	t := turnOf(events, cut, asked)
+	t.LastStop = max(t.LastStop, s.tail.lastStop)
 	t.Reply, t.PRs = lastReply(events), s.tail.links()
 	return t, cut, nil
 }

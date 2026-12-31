@@ -101,7 +101,7 @@ func newBench(t *testing.T, app *agtermtest.App) *bench {
 	require.NoError(t, record.SaveHub(t.Context(), hub))
 	b.stub()
 	b.Window = New(Params{Hub: hub, Store: record, Agterm: agterm.New(app.Socket()), Logs: &mocks.LogsMock{TurnFunc: b.turnOf},
-		Hooks: b.hooks, Dialogs: b.dialogs, Sessions: b.sessions, Center: b.center, Items: b.items, Summaries: b.sums,
+		Hooks: b.hooks, CodexStarted: func(pane, thread string) bool { return stem(b.log(pane)) == thread && b.hooks.Listens(pane) }, Dialogs: b.dialogs, Sessions: b.sessions, Center: b.center, Items: b.items, Summaries: b.sums,
 		Images: images.New(filepath.Join(dir, "pictures"), filepath.Join(dir, "home")), Words: words.New(cfg, "/bin/agterm-hub"),
 		Settings: func() config.Settings { return b.set }, Now: time.Now, Finder: func(context.Context, string) error { return nil },
 		FindLog: func(conversation, _ string) (string, bool) {

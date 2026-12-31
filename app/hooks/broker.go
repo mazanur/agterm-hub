@@ -64,7 +64,9 @@ type Broker struct {
 func New(p Params) *Broker {
 	b := &Broker{Params: p, panes: map[string]*pane{}}
 	b.load()
-	b.restoreWakes()
+	ctx, cancel := context.WithTimeout(context.Background(), commitTime)
+	defer cancel()
+	b.CheckWakes(ctx, "", nil)
 	return b
 }
 

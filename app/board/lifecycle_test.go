@@ -13,6 +13,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/transcript"
@@ -846,4 +847,19 @@ func TestWindow_ManualResumeKeepsThePausedTaskFromStartingTwice(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestWindow_ANewThreadSupersedesTheResumeArguments(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := codexTask(b)
+		b.runs(task.Session, "rollout-date-00000000-1234-7000-8000-000000000042")
+		b.aSession(task, func(s *agtermtest.Session) {
+			s.Left.Foreground = []string{"codex", "-c", hooks.CodexHook("hub"), "resume", task.Conversation}
+		})
+		err := b.checkReopen(b.ctx(), store.Reopen{Codex: true, Conversation: task.Conversation, Launcher: "codex"})
+		require.NoError(t, err)
+		b.aSession(task, func(s *agtermtest.Session) { s.Left.Foreground = []string{"codex", "resume", task.Conversation} })
+		err = b.checkReopen(b.ctx(), store.Reopen{Codex: true, Conversation: task.Conversation, Launcher: "codex"})
+		require.ErrorContains(t, err, "still open")
+	})
 }

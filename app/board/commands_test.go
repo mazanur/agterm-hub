@@ -368,6 +368,7 @@ func TestWindow_TellRefusesAnInterruptedCodex(t *testing.T) {
 		to := codexTask(b)
 		b.works(to)
 		b.bStops(to)
+		b.bTurn(to.Pane).Ended = b.now() + 60
 		assert.Contains(t, b.says(from, "tell", "2", "check the input"), "was interrupted")
 		assert.Empty(t, b.bMail(to.Session))
 	})

@@ -21,6 +21,7 @@ func (w *Window) deliver(ctx context.Context, l *look) error {
 	if err != nil {
 		return fmt.Errorf("read the waiting messages: %w", err)
 	}
+	w.Hooks.CheckWakes(ctx, w.id, mail)
 	var errs []error
 	for _, m := range mail {
 		errs = append(errs, w.deliverOne(ctx, m, l))
@@ -330,6 +331,11 @@ func (w *Window) answerFor(ctx context.Context, ask store.Entry, text string) er
 	return nil
 }
 
+// codexStopped also counts Esc in a signal whose turn is left out of replies.
+func codexStopped(t transcript.Turn) bool {
+	return t.State == transcript.Stopped || t.WakeEnded > 0 && t.WakeEnded == t.LastStop && t.WakeStarted >= t.Started
+}
+
 // wakeCodex respects Esc until the user writes again or resumes the task.
 func (w *Window) wakeCodex(ctx context.Context, log string, m store.Message, typed bool) (bool, error) {
 	turn, err := w.turn(log, false)
@@ -340,16 +346,17 @@ func (w *Window) wakeCodex(ctx context.Context, log string, m store.Message, typ
 	if turn.State == transcript.Stopped {
 		stop = max(stop, turn.Ended)
 	}
-	if stop > 0 && stop <= w.now() {
+	stopped := codexStopped(turn)
+	if stop > 0 || stopped {
 		at := m.Created
-		if turn.State == transcript.Stopped {
+		if stopped {
 			at, err = w.Store.TypedAt(ctx, m)
 			if err != nil {
 				return false, fmt.Errorf("read when a text was typed: %w", err)
 			}
 		}
 		// retire an interrupted message now. The next round may see a different turn.
-		if at <= stop || turn.State == transcript.Stopped && !typed && m.Kind != store.MailJob {
+		if stop > 0 && stop <= w.now() && at <= stop || stopped && !typed && m.Kind != store.MailJob {
 			return false, w.giveUp(ctx, m, store.RefusedError("The turn was interrupted before this message was delivered"))
 		}
 	}

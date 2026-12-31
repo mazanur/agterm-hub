@@ -68,6 +68,9 @@ type Logs interface {
 
 // Hooks is what the hooks of the sessions say, and the way a message gets to one. A pane is named by its id.
 type Hooks interface {
+	BindingPrompt(pane, thread string, text transcript.Text) bool
+	CheckWakes(ctx context.Context, window string, mail []store.Message)
+	CodexReported(by store.Caller)
 	CodexStarted(pane, thread string) bool
 	CodexSeen(pane, thread string) bool
 	RetryCodex(pane, id string, turn transcript.Turn)

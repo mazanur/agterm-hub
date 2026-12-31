@@ -18,7 +18,8 @@ var (
 	// of a round, the task and the name of the run
 	taskFlag = regexp.MustCompile(`(?:^|\s)--task[= ]\s*(\S+)`)
 	runFlag  = regexp.MustCompile(`(?:^|\s)--run[= ]\s*(\S+)`)
-	// Codex has no pr-link row. These commands print the address they made last.
+	// Claude Code writes a pr-link row only for GitHub. Codex writes none.
+	// These commands print the address they made last.
 	creates = regexp.MustCompile(`(?:^|[\s;&|(/])(?:tea\s+(?:pulls?|pr)|glab\s+mr|gh\s+pr)\s+create\b`)
 	made    = regexp.MustCompile(`https://[\w.-]+/[\w./-]+?/(?:pulls?|merge_requests)/\d+\b`)
 	// what a review page prints once it was answered
@@ -37,6 +38,7 @@ type Work struct {
 
 // Facts are what the logs of a task say about how it ran. Lists are in the order things came.
 type Facts struct {
+	Agent    string   // Claude, Codex, or Models when both contributed
 	Answered []string // ids of the dialogs and of the review pages the user answered, sorted
 	Rounds   int      // review rounds, one started again counts once
 	PRs      []string // links of those its sessions opened or wrote to
@@ -59,6 +61,14 @@ func ReadFacts(ctx context.Context, w Work) (Facts, bool, error) {
 					return Facts{}, false, fmt.Errorf("read the transcript: %w", err)
 				}
 				if there {
+					agent := "Claude"
+					if CodexThread(path) != "" {
+						agent = "Codex"
+					}
+					if found && c.facts.Agent != agent {
+						agent = "Models"
+					}
+					c.facts.Agent = agent
 					found = true
 					add(&c.facts.Folders, folder)
 				}

@@ -31,6 +31,7 @@ func TestReadFacts_CodexCountsOnlyWorkInTheSpan(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, there)
 	assert.Equal(t, []string{"model-a"}, stats.Models)
+	assert.Equal(t, "Codex", stats.Agent)
 	assert.Equal(t, []string{"high"}, stats.Efforts)
 	assert.Equal(t, 13, stats.Tokens)
 	assert.Equal(t, 1, stats.Rounds)

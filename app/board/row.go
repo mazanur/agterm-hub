@@ -43,6 +43,7 @@ const (
 // Row is a task as the page shows it. The page reads the details of a task again when anything in its row differs, so
 // every line of a task has to show here somehow, and nothing may change without a reason.
 type Row struct {
+	Unconfirmed  bool            `json:"unconfirmed,omitempty"`
 	Codex        bool            `json:"codex,omitempty"`
 	ID           int64           `json:"id"`
 	Session      string          `json:"session"`
@@ -341,7 +342,7 @@ func (w *Window) startingRow(ctx context.Context, t store.Task, l *look, r *Row,
 			r.Line = "Codex asks whether to trust the folder " + t.Project
 		}
 	case startResume:
-		r.Line = "Check sign-in and the agterm-hub hook in /hooks in the open Codex pane. After trusting it, send this exact prompt to resume: " + transcript.CodexSignal
+		r.Line = "Check sign-in and the agterm-hub hook in /hooks in the open Codex pane. After trusting it, type a prompt there to reconnect. The question will stay open."
 		r.Again = false
 	case startStuck:
 		r.Line, r.Again = "Its Claude has not started, look at its session", t.Source == ""
@@ -386,7 +387,7 @@ func (r *Row) failedResume(lines []store.Entry, turn transcript.Turn) bool {
 		return false
 	}
 	for _, e := range slices.Backward(lines) {
-		if e.Kind == store.KindContinued && e.State == store.StateFailed && (turn.EmptyWake || turn.Started <= e.Created) && turn.LastTyped().At <= e.Created {
+		if e.Kind == store.KindContinued && e.State == store.StateFailed && turn.Started <= max(e.Created, turn.WakeStarted) && turn.LastTyped().At <= e.Created {
 			r.State, r.Line, r.Dialog, r.Need = rowNeeds, e.Reason, left, 0
 			return true
 		}
@@ -557,6 +558,9 @@ func (w *Window) turnFor(ctx context.Context, t store.Task, s found, lines []sto
 		return e.Kind == store.KindTurn && (e.State == store.StateOpen || e.State == store.StateFailed)
 	})
 	turn, err := w.turn(s.log, typed)
+	if t.Codex != "" && t.Need != 0 && len(turn.Typed) > 0 && w.Hooks.BindingPrompt(t.Pane, t.Conversation, turn.LastTyped()) {
+		turn.Typed = turn.Typed[:len(turn.Typed)-1]
+	}
 	if err != nil || typed || turn.State != transcript.Ended || turn.Started > 0 {
 		return turn, err
 	}

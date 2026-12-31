@@ -145,6 +145,8 @@ func (b *bench) turnOf(path string, _ transcript.Look) (transcript.Turn, error) 
 
 func (b *bench) stub() {
 	b.hooks = &mocks.HooksMock{
+		BindingPromptFunc: func(string, string, transcript.Text) bool { return false },
+		CheckWakesFunc:    func(context.Context, string, []store.Message) {}, CodexReportedFunc: func(store.Caller) {},
 		LogFunc:          b.log,
 		CodexStartedFunc: func(pane, thread string) bool { return b.launched[pane] == thread },
 		CodexSeenFunc:    func(pane, thread string) bool { return stem(b.log(pane)) == thread },

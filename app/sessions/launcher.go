@@ -26,6 +26,7 @@ var (
 
 // launchers are the commands of the settings that start agents.
 type launchers struct {
+	home       string
 	claude     []config.Account // never empty
 	supervisor string           // name of the program of its own command, "" without one
 	codex, agy string
@@ -34,7 +35,7 @@ type launchers struct {
 
 func (s *Sessions) launchers() (launchers, error) {
 	set := s.p.Settings()
-	res := launchers{claude: set.Accounts(s.p.Home), codex: set.Codex, agy: set.Agy, mode: set.PermissionMode,
+	res := launchers{home: s.p.Home, claude: set.Accounts(s.p.Home), codex: set.Codex, agy: set.Agy, mode: set.PermissionMode,
 		supervisor: nameOf(set.SupervisorCommand)}
 	if len(res.claude) == 0 {
 		return launchers{}, errNoClaude
@@ -62,7 +63,7 @@ func (l launchers) isClaude(program string) bool {
 // inPane prefers the exact script over a plain executable with the same name.
 func (l launchers) inPane(args []string) (config.Account, bool) {
 	for _, own := range l.claude {
-		if own.Runs(args) {
+		if own.Runs(args, l.home) {
 			return own, true
 		}
 	}

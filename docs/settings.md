@@ -68,6 +68,9 @@ For another home, set it in the command, for example `codex = CODEX_HOME=/home/u
 Use an absolute path or `~/` for that folder. The hub does not expand `$HOME` when finding logs.
 For an unusual launcher, set a single absolute wrapper path without arguments. It must accept
 `queue` and pass those arguments unchanged to the same Codex CLI. Avoid interactive flags for `queue`.
+After the hub restarts, it leaves a Codex session open until a prompt or a report from the same
+thread confirms it. Check the pane before pausing or stopping a task if the hub warns that the
+conversation may have changed. A prompt that restores a skipped hook does not answer a pending question.
 Only tasks the hub starts get this hook. A separate Codex session cannot be added as a running task.
 The supervisor can ask other Claude sessions for help. It cannot ask a Codex session that way.
 

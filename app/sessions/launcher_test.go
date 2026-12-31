@@ -92,16 +92,42 @@ func TestLaunchers_ScriptAndProgramWithTheSameNameKeepTheirAccounts(t *testing.T
 	r := newRig(t)
 	const other = "node /opt/work/claude=~/.claude-work"
 	const sep = "node -- /opt/work/claude=~/.claude-work"
-	for _, commands := range [][]string{{"claude", other}, {other, "claude"}, {"claude", sep}, {sep, "claude"}} {
+	for _, commands := range [][]string{{"claude", other}, {other, "claude"}, {"claude", sep}, {sep, "claude"},
+		{"claude", "node ~/work/claude=~/.claude-work"}, {"claude", "node $HOME/work/claude=~/.claude-work"}} {
+		script := "/opt/work/claude"
+		if commands[1] == "node ~/work/claude=~/.claude-work" || commands[1] == "node $HOME/work/claude=~/.claude-work" {
+			script = r.p.Home + "/work/claude"
+		}
 		r.set.Claude = commands
 		l, err := r.launchers()
 		require.NoError(t, err)
-		for _, args := range [][]string{{"/usr/bin/node", "/opt/work/claude", "--resume", "id"}, {"sh", "-c", "node /opt/work/claude"}, {"node", "--", "/opt/work/claude"}} {
+		for _, args := range [][]string{{"/usr/bin/node", script, "--resume", "id"}, {"sh", "-c", "node " + quoted(script)}, {"node", "--", script}} {
 			work := l.fresh(agterm.Session{Foreground: args})
 			assert.Equal(t, "node", work.Name)
 			assert.Equal(t, r.p.Home+"/.claude-work", work.Folder)
 			assert.Equal(t, "claude", l.withRoom(work, map[string]float64{"node": 100, "claude": 10}, 95).Name)
 		}
 		assert.Equal(t, "claude", l.fresh(agterm.Session{Foreground: []string{"claude"}}).Name)
+	}
+}
+
+func TestLaunchers_NodeRunningTsxKeepsTheScriptAccount(t *testing.T) {
+	r := newRig(t)
+	const tsx = "tsx ~/work/claude=~/.claude-work"
+	const node = "node $HOME/work/claude=~/.personal"
+	for _, commands := range [][]string{{"claude", tsx}, {node, tsx}, {tsx, node}} {
+		r.set.Claude = commands
+		l, err := r.launchers()
+		require.NoError(t, err)
+		script := r.p.Home + "/work/claude"
+		for _, args := range [][]string{{"node", "/x/bin/tsx", script}, {"node", "/x/bin/tsx", "--", script}, {"tsx", script}} {
+			work := l.fresh(agterm.Session{Foreground: args})
+			assert.Equal(t, "tsx", work.Name)
+			assert.Equal(t, r.p.Home+"/.claude-work", work.Folder)
+		}
+		if commands[0] != "claude" {
+			own := l.fresh(agterm.Session{Foreground: []string{"node", "--", script}})
+			assert.Equal(t, r.p.Home+"/.personal", own.Folder)
+		}
 	}
 }

@@ -124,7 +124,13 @@ func (b *Broker) leave(p *pane, w *waiter, woke bool) {
 		p.bounds(now, now, now)
 		p.says(statusActive, now, now)
 	}
+	id := p.WakeID
 	b.mu.Unlock()
+	if !woke && w.thread != "" && id != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), commitTime)
+		b.checkWake(ctx, p.ID, id)
+		cancel()
+	}
 	if woke || w.thread != "" {
 		b.save()
 	}

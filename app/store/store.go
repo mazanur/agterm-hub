@@ -89,7 +89,8 @@ func OpenReadOnly(ctx context.Context, path string) (*Store, error) {
 	if err = db.GetContext(ctx, &version, "PRAGMA user_version"); err != nil {
 		return nil, errors.Join(fmt.Errorf("read the record: %w", err), db.Close())
 	}
-	if version != len(versions) {
+	// version 3 only adds the optional Codex command to an existing task.
+	if version != len(versions) && version != 2 {
 		return nil, errors.Join(fmt.Errorf("the record has version %d and this program reads %d", version, len(versions)), db.Close())
 	}
 	return &Store{read: db, now: Now, claims: newClaims()}, nil

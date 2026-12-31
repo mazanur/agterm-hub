@@ -57,6 +57,7 @@ type ack struct {
 
 // payload is the part of what Claude Code gives a hook that is used here.
 type payload struct {
+	TurnID       string          `json:"turn_id"`
 	Prompt       string          `json:"prompt"`
 	Event        string          `json:"hook_event_name"`
 	Conversation string          `json:"session_id"`

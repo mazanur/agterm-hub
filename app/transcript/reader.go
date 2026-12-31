@@ -138,8 +138,14 @@ func (s *session) read(limit, far int64, asked *Asked) (Turn, bool, error) {
 	if err != nil {
 		return Turn{}, false, err
 	}
+	var wakeStart, wakeEnd float64
+	if CodexThread(s.tail.path) != "" {
+		all, wakeStart, wakeEnd = withoutWakes(all)
+	}
 	events := withoutNotices(all)
 	t := turnOf(events, cut, asked)
+	t.WakeStarted, t.WakeEnded = wakeStart, wakeEnd
+	// an empty signal can still have been stopped by the user.
 	t.LastStop = max(t.LastStop, s.tail.lastStop)
 	t.Reply, t.PRs = lastReply(events), s.tail.links()
 	return t, cut, nil

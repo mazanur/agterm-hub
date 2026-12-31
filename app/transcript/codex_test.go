@@ -102,15 +102,42 @@ func TestReader_CodexSignalNeedsMailToReplaceAReply(t *testing.T) {
 	for _, tc := range []struct {
 		extra, want string
 		empty       bool
-	}{{"", "the answer", true}, {mail, "later", false}} {
+	}{{"", "the answer", true}, {mail, "later", false}, {strings.Replace(mail, CodexMail, `Warning: truncated output (original token count: 17000)\nTotal output lines: 1100\n\n`+CodexMail, 1), "later", false}} {
 		path := t.TempDir() + "/rollout-date-00000000-1234-7000-8000-123456789abc.jsonl"
 		require.NoError(t, os.WriteFile(path, []byte(before+tc.extra+after), 0o600))
 		got, err := New(Labels{}, nil).Turn(path, Look{})
 		require.NoError(t, err)
-		assert.Equal(t, tc.empty, got.EmptyWake)
+		assert.Equal(t, tc.empty, got.WakeEnded > 0)
 		assert.Equal(t, tc.want, got.Reply)
 		assert.Empty(t, got.Typed)
-		assert.InDelta(t, 3., got.Started, 0.001)
-		assert.InDelta(t, 6., got.Ended, 0.001)
+		if tc.empty {
+			assert.InDelta(t, 1., got.Started, 0.001)
+			assert.InDelta(t, 2., got.Ended, 0.001)
+			assert.InDelta(t, 3., got.WakeStarted, 0.001)
+			assert.InDelta(t, 6., got.WakeEnded, 0.001)
+		} else {
+			assert.InDelta(t, 3., got.Started, 0.001)
+			assert.InDelta(t, 6., got.Ended, 0.001)
+		}
+	}
+}
+
+func TestReader_InterruptedSignalLeavesThePreviousTurn(t *testing.T) {
+	for _, end := range []string{`{"type":"turn_aborted"}`, `{"type":"error","message":"denied"}`, `{"type":"task_complete","error":{"message":"denied"}}`} {
+		path := t.TempDir() + "/rollout-date-00000000-1234-7000-8000-123456789abc.jsonl"
+		rows := `{"type":"event_msg","timestamp":1,"payload":{"type":"task_started"}}
+{"type":"event_msg","timestamp":2,"payload":{"type":"task_complete","last_agent_message":"still here"}}
+{"type":"event_msg","timestamp":3,"payload":{"type":"task_started"}}
+{"type":"event_msg","timestamp":4,"payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"text":"` + CodexSignal + `"}]}}}
+{"type":"event_msg","timestamp":5,"payload":` + end + `}
+`
+		require.NoError(t, os.WriteFile(path, []byte(rows), 0o600))
+		turn, err := New(Labels{}, nil).Turn(path, Look{})
+		require.NoError(t, err)
+		assert.Equal(t, Ended, turn.State)
+		assert.Equal(t, "still here", turn.Said)
+		assert.InDelta(t, 5., turn.LastStop, 0.001)
+		assert.InDelta(t, 3., turn.WakeStarted, 0.001)
+		assert.InDelta(t, 5., turn.WakeEnded, 0.001)
 	}
 }

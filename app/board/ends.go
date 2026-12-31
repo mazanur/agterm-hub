@@ -70,6 +70,9 @@ type startCheck struct {
 func (w *Window) awaitStart(ctx context.Context, t store.Task, check startCheck) (startState, error) {
 	s, again, other := check.session, check.again, check.other
 	codex := t.Codex != ""
+	if codex && w.began[t.ID] == 0 {
+		w.began[t.ID] = w.now()
+	}
 	asks, err := w.Sessions.Trust(ctx, w.place(), t.Session)
 	if err != nil {
 		return startFailed, fmt.Errorf("look at the session of task %d: %w", t.ID, err)
@@ -117,6 +120,8 @@ func (w *Window) noAgent(ctx context.Context, t store.Task, check startCheck) (s
 	// a session that a job opens while the display sleeps gets its shell only when the display wakes
 	case there && (added || w.now() < max(t.Created, t.Reported, sent)+startSeconds):
 		return startWaits, nil
+	case again && there && t.Codex != "" && w.began[t.ID] != 0:
+		err = w.Store.Unopened(ctx, t.ID, "The Codex session is no longer running this task")
 	case again && there:
 		err = w.notReopened(ctx, t)
 	case again:
@@ -175,9 +180,6 @@ func (w *Window) onlyAnswers(ctx context.Context, t store.Task, turn transcript.
 // unreported tells whether the task's turn ended without a word that it needs the user or is finished, and nobody was told
 // yet. What the supervisor was told, or said, while something still ran counts only as long as something runs.
 func (w *Window) unreported(ctx context.Context, t store.Task, turn transcript.Turn, lines []store.Entry, works bool) (bool, error) {
-	if turn.EmptyWake {
-		return false, nil
-	}
 	told := lastOf(lines, func(e store.Entry) bool {
 		return (e.Kind == store.KindTurn || e.Kind == store.KindContinued || e.Author == store.AuthorClaude) && (works || e.Reason != store.ReasonRuns)
 	})

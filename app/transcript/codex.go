@@ -22,6 +22,7 @@ func CodexThread(path string) string {
 }
 
 type codexEvent struct {
+	TurnID  string `json:"turn_id"`
 	Type    string `json:"type"`
 	Last    string `json:"last_agent_message"`
 	Message string `json:"message"`
@@ -45,9 +46,10 @@ type codexEvent struct {
 
 // a rollout contains the model input too. Only turn events belong on the page.
 func (c codexEvent) event(at float64, off int64, m marks) (event, bool) {
-	e := event{off: off, at: at}
+	e := event{off: off, at: at, cut: c.interrupted()}
 	switch c.Type {
 	case "task_started":
+		e.turnID = c.TurnID
 		e.starts = true
 	case "task_complete":
 		if c.Error != nil {
@@ -78,6 +80,7 @@ func (c codexEvent) event(at float64, off int64, m marks) (event, bool) {
 			}
 			if block.Text != "" {
 				e.work = true
+				e.codex = true
 				e.typed = &Text{At: at, Text: block.Text}
 				break
 			}
@@ -89,9 +92,6 @@ func (c codexEvent) event(at float64, off int64, m marks) (event, bool) {
 	return e, true
 }
 
-// CodexHookSeconds covers the reconnect and bind waits of the hook and its receipt.
-const CodexHookSeconds = 45
-
 // CodexSignal starts a turn without exposing a message on the command line.
 const CodexSignal = "Read the pending task from the agterm-hub hook. If no message arrived, do nothing and say so."
 
@@ -101,14 +101,27 @@ const CodexMail = "agterm-hub task mail:"
 // CodexNotice labels hook context made entirely of notes, including a tell.
 const CodexNotice = "agterm-hub notices only:"
 
+// afterHeader removes only the CLI truncation header before the hook context.
+func afterHeader(text string) string {
+	if !strings.HasPrefix(text, "Warning: truncated output") {
+		return text
+	}
+	_, rest, _ := strings.Cut(text, "\n")
+	if strings.HasPrefix(rest, "Total output lines:") {
+		_, rest, _ = strings.Cut(rest, "\n")
+	}
+	return strings.TrimLeft(rest, "\r\n")
+}
+
 // the prompt hook adds a developer message after task_started, before the reply.
 func (c codexEvent) context(at float64, off int64) (event, bool) {
 	if c.Type == "message" && c.Role == "developer" {
 		for _, block := range c.Content {
-			if strings.HasPrefix(block.Text, CodexNotice+"\n") {
+			text := afterHeader(block.Text)
+			if strings.HasPrefix(text, CodexNotice+"\n") {
 				return event{at: at, off: off, noted: true, onlyFor: true}, true
 			}
-			if strings.HasPrefix(block.Text, CodexMail+"\n") {
+			if strings.HasPrefix(text, CodexMail+"\n") {
 				return event{at: at, off: off, work: true}, true
 			}
 		}
@@ -118,4 +131,36 @@ func (c codexEvent) context(at float64, off int64) (event, bool) {
 
 func (c *codexEvent) interrupted() bool {
 	return c.Type == "turn_aborted" || c.Type == "error" || c.Type == "task_complete" && c.Error != nil
+}
+
+// withoutWakes keeps the last real turn visible even if a later signal got no mail.
+// A running attempt still counts as running, so it cannot get a second signal.
+func withoutWakes(events []event) ([]event, float64, float64) {
+	var kept []event
+	var start, end float64
+	from, first := 0, -1
+	signal, mail := false, false
+	for i, e := range events {
+		if e.starts {
+			first, signal, mail = i, false, false
+		}
+		if first < 0 {
+			continue
+		}
+		signal = signal || e.signal
+		mail = mail || e.work || e.noted
+		if !e.ended && !e.cut {
+			continue
+		}
+		if signal && !mail {
+			start, end = events[first].at, e.at
+			kept = append(kept, events[from:first]...)
+			from = i + 1
+		}
+		first = -1
+	}
+	if from == 0 {
+		return events, 0, 0
+	}
+	return append(kept, events[from:]...), start, end
 }

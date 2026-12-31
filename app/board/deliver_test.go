@@ -556,11 +556,16 @@ func TestWindow_EscKeepsATellFromWakingCodex(t *testing.T) {
 		}{
 			{store.MailTell, 11, false}, {store.MailNotice, 11, false}, {store.MailUser, 9, false}, {store.MailUser, 11, true},
 		} {
-			m := store.Message{Pane: task.Pane, Kind: tc.kind, Created: tc.at}
+			m := store.Message{ID: "wake", Pane: task.Pane, Kind: tc.kind, Created: tc.at}
 			ok, err := b.wakeCodex(b.ctx(), path, m, tc.kind == store.MailUser)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, ok, tc.kind)
 		}
+		forgot, retried := b.hooks.ForgetWakeCalls(), b.hooks.RetryCodexCalls()
+		require.NotEmpty(t, forgot)
+		require.NotEmpty(t, retried)
+		assert.Equal(t, "wake", forgot[len(forgot)-1].ID)
+		assert.Equal(t, "wake", retried[len(retried)-1].ID)
 	})
 }
 
@@ -613,6 +618,9 @@ func TestWindow_CodexDoesNotRejectMailAfterTheClockMovedBack(t *testing.T) {
 		task := codexTask(b)
 		path := b.logs[task.Pane]
 		b.turns[path] = &transcript.Turn{State: transcript.Stopped, Ended: b.now() + 60}
+		sent, err := b.wakeCodex(b.ctx(), path, store.Message{Pane: task.Pane, Kind: store.MailTell, Created: b.now()}, false)
+		require.NoError(t, err)
+		assert.False(t, sent)
 		m := store.Message{Pane: task.Pane, Kind: store.MailUser, Created: b.now()}
 		ok, err := b.wakeCodex(b.ctx(), path, m, true)
 		require.NoError(t, err)
@@ -622,5 +630,18 @@ func TestWindow_CodexDoesNotRejectMailAfterTheClockMovedBack(t *testing.T) {
 		ok, err = b.wakeCodex(b.ctx(), path, m, true)
 		require.NoError(t, err)
 		assert.True(t, ok)
+	})
+}
+
+func TestWindow_InterruptedWakeDoesNotRetryTheText(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		task := codexTask(b)
+		path := b.logs[task.Pane]
+		b.turns[path] = &transcript.Turn{State: transcript.Ended, Started: 1, Ended: 2, WakeStarted: 4, WakeEnded: 5, LastStop: 5}
+		for _, m := range []store.Message{{Kind: store.MailUser, Created: 3}, {Kind: store.MailTell, Created: 6}} {
+			ok, err := b.wakeCodex(b.ctx(), path, m, m.Kind == store.MailUser)
+			require.NoError(t, err)
+			assert.False(t, ok)
+		}
 	})
 }

@@ -4,10 +4,12 @@
 package mocks
 
 import (
+	"context"
 	"sync"
 
 	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/screen"
+	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/transcript"
 )
 
@@ -22,6 +24,15 @@ import (
 //			},
 //			AskedFunc: func(conversation string) *transcript.Asked {
 //				panic("mock out the Asked method")
+//			},
+//			BindingPromptFunc: func(pane string, thread string, text transcript.Text) bool {
+//				panic("mock out the BindingPrompt method")
+//			},
+//			CheckWakesFunc: func(ctx context.Context, window string, mail []store.Message)  {
+//				panic("mock out the CheckWakes method")
+//			},
+//			CodexReportedFunc: func(by store.Caller)  {
+//				panic("mock out the CodexReported method")
 //			},
 //			CodexSeenFunc: func(pane string, thread string) bool {
 //				panic("mock out the CodexSeen method")
@@ -75,6 +86,15 @@ type HooksMock struct {
 	// AskedFunc mocks the Asked method.
 	AskedFunc func(conversation string) *transcript.Asked
 
+	// BindingPromptFunc mocks the BindingPrompt method.
+	BindingPromptFunc func(pane string, thread string, text transcript.Text) bool
+
+	// CheckWakesFunc mocks the CheckWakes method.
+	CheckWakesFunc func(ctx context.Context, window string, mail []store.Message)
+
+	// CodexReportedFunc mocks the CodexReported method.
+	CodexReportedFunc func(by store.Caller)
+
 	// CodexSeenFunc mocks the CodexSeen method.
 	CodexSeenFunc func(pane string, thread string) bool
 
@@ -127,6 +147,29 @@ type HooksMock struct {
 		Asked []struct {
 			// Conversation is the conversation argument value.
 			Conversation string
+		}
+		// BindingPrompt holds details about calls to the BindingPrompt method.
+		BindingPrompt []struct {
+			// Pane is the pane argument value.
+			Pane string
+			// Thread is the thread argument value.
+			Thread string
+			// Text is the text argument value.
+			Text transcript.Text
+		}
+		// CheckWakes holds details about calls to the CheckWakes method.
+		CheckWakes []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Window is the window argument value.
+			Window string
+			// Mail is the mail argument value.
+			Mail []store.Message
+		}
+		// CodexReported holds details about calls to the CodexReported method.
+		CodexReported []struct {
+			// By is the by argument value.
+			By store.Caller
 		}
 		// CodexSeen holds details about calls to the CodexSeen method.
 		CodexSeen []struct {
@@ -212,21 +255,24 @@ type HooksMock struct {
 			Turn transcript.Turn
 		}
 	}
-	lockAnswer       sync.RWMutex
-	lockAsked        sync.RWMutex
-	lockCodexSeen    sync.RWMutex
-	lockCodexStarted sync.RWMutex
-	lockCommands     sync.RWMutex
-	lockCutOff       sync.RWMutex
-	lockDeliver      sync.RWMutex
-	lockDrop         sync.RWMutex
-	lockForgetWake   sync.RWMutex
-	lockHeld         sync.RWMutex
-	lockListens      sync.RWMutex
-	lockLog          sync.RWMutex
-	lockRetryCodex   sync.RWMutex
-	lockStatus       sync.RWMutex
-	lockTakes        sync.RWMutex
+	lockAnswer        sync.RWMutex
+	lockAsked         sync.RWMutex
+	lockBindingPrompt sync.RWMutex
+	lockCheckWakes    sync.RWMutex
+	lockCodexReported sync.RWMutex
+	lockCodexSeen     sync.RWMutex
+	lockCodexStarted  sync.RWMutex
+	lockCommands      sync.RWMutex
+	lockCutOff        sync.RWMutex
+	lockDeliver       sync.RWMutex
+	lockDrop          sync.RWMutex
+	lockForgetWake    sync.RWMutex
+	lockHeld          sync.RWMutex
+	lockListens       sync.RWMutex
+	lockLog           sync.RWMutex
+	lockRetryCodex    sync.RWMutex
+	lockStatus        sync.RWMutex
+	lockTakes         sync.RWMutex
 }
 
 // Answer calls AnswerFunc.
@@ -294,6 +340,118 @@ func (mock *HooksMock) AskedCalls() []struct {
 	mock.lockAsked.RLock()
 	calls = mock.calls.Asked
 	mock.lockAsked.RUnlock()
+	return calls
+}
+
+// BindingPrompt calls BindingPromptFunc.
+func (mock *HooksMock) BindingPrompt(pane string, thread string, text transcript.Text) bool {
+	if mock.BindingPromptFunc == nil {
+		panic("HooksMock.BindingPromptFunc: method is nil but Hooks.BindingPrompt was just called")
+	}
+	callInfo := struct {
+		Pane   string
+		Thread string
+		Text   transcript.Text
+	}{
+		Pane:   pane,
+		Thread: thread,
+		Text:   text,
+	}
+	mock.lockBindingPrompt.Lock()
+	mock.calls.BindingPrompt = append(mock.calls.BindingPrompt, callInfo)
+	mock.lockBindingPrompt.Unlock()
+	return mock.BindingPromptFunc(pane, thread, text)
+}
+
+// BindingPromptCalls gets all the calls that were made to BindingPrompt.
+// Check the length with:
+//
+//	len(mockedHooks.BindingPromptCalls())
+func (mock *HooksMock) BindingPromptCalls() []struct {
+	Pane   string
+	Thread string
+	Text   transcript.Text
+} {
+	var calls []struct {
+		Pane   string
+		Thread string
+		Text   transcript.Text
+	}
+	mock.lockBindingPrompt.RLock()
+	calls = mock.calls.BindingPrompt
+	mock.lockBindingPrompt.RUnlock()
+	return calls
+}
+
+// CheckWakes calls CheckWakesFunc.
+func (mock *HooksMock) CheckWakes(ctx context.Context, window string, mail []store.Message) {
+	if mock.CheckWakesFunc == nil {
+		panic("HooksMock.CheckWakesFunc: method is nil but Hooks.CheckWakes was just called")
+	}
+	callInfo := struct {
+		Ctx    context.Context
+		Window string
+		Mail   []store.Message
+	}{
+		Ctx:    ctx,
+		Window: window,
+		Mail:   mail,
+	}
+	mock.lockCheckWakes.Lock()
+	mock.calls.CheckWakes = append(mock.calls.CheckWakes, callInfo)
+	mock.lockCheckWakes.Unlock()
+	mock.CheckWakesFunc(ctx, window, mail)
+}
+
+// CheckWakesCalls gets all the calls that were made to CheckWakes.
+// Check the length with:
+//
+//	len(mockedHooks.CheckWakesCalls())
+func (mock *HooksMock) CheckWakesCalls() []struct {
+	Ctx    context.Context
+	Window string
+	Mail   []store.Message
+} {
+	var calls []struct {
+		Ctx    context.Context
+		Window string
+		Mail   []store.Message
+	}
+	mock.lockCheckWakes.RLock()
+	calls = mock.calls.CheckWakes
+	mock.lockCheckWakes.RUnlock()
+	return calls
+}
+
+// CodexReported calls CodexReportedFunc.
+func (mock *HooksMock) CodexReported(by store.Caller) {
+	if mock.CodexReportedFunc == nil {
+		panic("HooksMock.CodexReportedFunc: method is nil but Hooks.CodexReported was just called")
+	}
+	callInfo := struct {
+		By store.Caller
+	}{
+		By: by,
+	}
+	mock.lockCodexReported.Lock()
+	mock.calls.CodexReported = append(mock.calls.CodexReported, callInfo)
+	mock.lockCodexReported.Unlock()
+	mock.CodexReportedFunc(by)
+}
+
+// CodexReportedCalls gets all the calls that were made to CodexReported.
+// Check the length with:
+//
+//	len(mockedHooks.CodexReportedCalls())
+func (mock *HooksMock) CodexReportedCalls() []struct {
+	By store.Caller
+} {
+	var calls []struct {
+		By store.Caller
+	}
+	mock.lockCodexReported.RLock()
+	calls = mock.calls.CodexReported
+	mock.lockCodexReported.RUnlock()
 	return calls
 }
 

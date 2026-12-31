@@ -14,7 +14,6 @@ import (
 
 	"github.com/umputun/agterm-hub/app/review"
 	"github.com/umputun/agterm-hub/app/store"
-	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
@@ -247,6 +246,14 @@ func (w *Window) answersReport(t store.Task, minutes int) string {
 	return said + "\n" + fmt.Sprintf(leftOut, minutes, pace.Guess(), pace.Ran(w.now())/60)
 }
 
+func (w *Window) report(ctx context.Context, by store.Caller, r store.Report) (store.Task, error) {
+	task, err := w.Store.Report(ctx, by, r)
+	if err == nil && task.Codex != "" {
+		w.Hooks.CodexReported(by)
+	}
+	return task, err //nolint:wrapcheck // Command says it
+}
+
 func (w *Window) stage(ctx context.Context, c Call) (string, error) {
 	name := c.Args[0]
 	if !store.IsStage(name) && name != store.StageWaiting {
@@ -267,9 +274,9 @@ func (w *Window) stage(ctx context.Context, c Call) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	t, err := w.Store.Report(ctx, c.Caller, r)
+	t, err := w.report(ctx, c.Caller, r)
 	if err != nil {
-		return "", err //nolint:wrapcheck // Command says it
+		return "", err
 	}
 	said := w.answersReport(t, minutes)
 	if name != store.StageWaiting {
@@ -349,9 +356,9 @@ func (w *Window) need(ctx context.Context, c Call) (string, error) {
 		}
 		return "", refuse("The %s is already on the user's page. If a separate question remains, ask it after the %s.", shown, shown)
 	}
-	t, err := w.Store.Report(ctx, c.Caller, store.Report{Kind: store.KindNeed, Text: text, Context: choices})
+	t, err := w.report(ctx, c.Caller, store.Report{Kind: store.KindNeed, Text: text, Context: choices})
 	if err != nil {
-		return "", err //nolint:wrapcheck // Command says it
+		return "", err
 	}
 	said := fmt.Sprintf("ok, question %d is on the user's page and stays until they answer it. End the turn now, and open no page or dialog for the same question. "+
 		"If they answer all of it in this session, run %s answered %d", t.Need, w.Words.Program(), t.Need)
@@ -402,8 +409,8 @@ func (w *Window) result(ctx context.Context, c Call, text string, r store.Report
 	if r.Text, err = prose(text, sayMax); err != nil {
 		return err
 	}
-	_, err = w.Store.Report(ctx, c.Caller, r)
-	return err //nolint:wrapcheck // Command says it
+	_, err = w.report(ctx, c.Caller, r)
+	return err
 }
 
 func (w *Window) replyAsk(ctx context.Context, c Call) (string, error) {
@@ -629,7 +636,7 @@ func (w *Window) tellTask(ctx context.Context, c Call) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if turn.State == transcript.Stopped && turn.Ended <= w.now() {
+		if codexStopped(turn) {
 			return "", refuse("Task %d was interrupted, so nothing was sent", id)
 		}
 	}

@@ -134,7 +134,7 @@ func TestBroker_AnOrdinaryPromptMovesThePaneWithoutTakingMail(t *testing.T) {
 		assert.Empty(t, e.tell(event(codexPrompt, 0, in)))
 		assert.Equal(t, path, e.Log("P1"))
 	}
-	assert.Less(t, bindTime+reconnectTime+handTime, time.Duration(transcript.CodexHookSeconds)*time.Second)
+	assert.Less(t, bindTime+reconnectTime+handTime, time.Duration(hookSeconds)*time.Second)
 }
 
 func assertSignal(t *testing.T, signals <-chan string) {
@@ -235,4 +235,60 @@ func TestBroker_RestartAfterCommitReleasesTheNextWake(t *testing.T) {
 	e.Signal = send
 	e.postTo(thread, "next")
 	assertSignal(t, signals)
+}
+
+func TestBroker_StaleMailDoesNotBlockTheNextCodexWake(t *testing.T) {
+	for _, wait := range []bool{false, true} {
+		e := newEnv(t)
+		signals := make(chan string, 2)
+		e.Signal = func(by store.Caller) error { signals <- by.Conversation; return nil }
+		e.tell(event(codexPrompt, 0, fields{"hook_event_name": "UserPromptSubmit", "session_id": thread, "transcript_path": "rollout-date-" + thread + ".jsonl", "prompt": "hello"}))
+		ctx := t.Context()
+		by := store.Caller{Window: "W1", Session: "S1", Pane: "P1", Conversation: thread}
+		_, _, err := e.record.Join(ctx, store.Joining{About: "the parser", Task: store.Task{Window: "W1", Session: "S1", Pane: "P1", Conversation: thread, Project: "/p/app", Title: "the parser"}})
+		require.NoError(t, err)
+		task, err := e.record.Report(ctx, by, store.Report{Kind: store.KindNeed, Text: "Which file?", Context: "[]"})
+		require.NoError(t, err)
+		id, err := e.record.Post(ctx, store.Message{Task: &task.ID, Kind: store.MailPilot, Need: task.Need, Session: "S1", Pane: "P1", Conversation: thread, Text: "first", Out: true})
+		require.NoError(t, err)
+		e.Deliver("P1", false)
+		assertSignal(t, signals)
+		e.mu.Lock()
+		p := e.panes["P1"]
+		assert.Equal(t, id, p.WakeID)
+		e.mu.Unlock()
+		require.NoError(t, e.record.Answered(ctx, task.ID, task.Need))
+		d, err := e.record.Claim(ctx, store.Address{Session: "S1", Pane: "P1", Conversation: thread})
+		require.NoError(t, err)
+		assert.Empty(t, d.Letters)
+		d.Release()
+		if wait {
+			w, pane := e.enter(event(codexPrompt, store.Now(), fields{"session_id": thread, "prompt": transcript.CodexSignal}))
+			require.NotNil(t, w)
+			e.leave(pane, w, false)
+		} else {
+			e.CheckWakes(t.Context(), "W1", nil)
+		}
+		e.mu.Lock()
+		assert.Empty(t, p.WakeID)
+		assert.Zero(t, p.Queued)
+		assert.Zero(t, p.Attempts)
+		e.mu.Unlock()
+		e.postTo(thread, "new")
+		assertSignal(t, signals)
+	}
+}
+
+func TestBroker_CodexReportConfirmsOnlyItsOwnThread(t *testing.T) {
+	e := newEnv(t)
+	e.tell(event(codexPrompt, 0, fields{"hook_event_name": "UserPromptSubmit", "session_id": thread, "transcript_path": "rollout-date-" + thread + ".jsonl", "prompt": "continue", "turn_id": "first"}))
+	e.restart()
+	assert.True(t, e.BindingPrompt("P1", thread, transcript.Text{TurnID: "first", At: store.Now() + 1}))
+	assert.False(t, e.BindingPrompt("P1", thread, transcript.Text{TurnID: "second"}))
+	by := store.Caller{Window: "W1", Session: "S1", Pane: "P1", Conversation: "old"}
+	e.CodexReported(by)
+	assert.False(t, e.CodexSeen("P1", thread))
+	by.Conversation = thread
+	e.CodexReported(by)
+	assert.True(t, e.CodexSeen("P1", thread))
 }

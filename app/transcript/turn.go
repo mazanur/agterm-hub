@@ -29,15 +29,17 @@ const (
 // Turn is what a log says about the current or last turn of its session. Turns that only a note of the server started
 // are left out of it. Its lists are shared with other callers and never changed.
 type Turn struct {
-	EmptyWake bool    // a Codex signal ended without receiving mail
-	LastStop  float64 // latest interruption seen in this log, including before a newer turn
-	State     State
-	Started   float64 // 0 when its start is out of sight
-	Ended     float64 // 0 while it runs
-	Since     float64 // where the part of the log that was read begins, 0 for a log read whole
-	Cut       Cut     // "" for a turn that was not cut off
-	Failure   string  // the start of Claude Code's own words of an API error, "" once its Claude went on
-	Noticed   bool    // a note of the server was in the mail that started it
+	WakeStarted float64 // last Codex signal without mail, separate from the turn that did work
+	WakeEnded   float64
+	turnID      string
+	LastStop    float64 // latest interruption seen in this log, including before a newer turn
+	State       State
+	Started     float64 // 0 when its start is out of sight
+	Ended       float64 // 0 while it runs
+	Since       float64 // where the part of the log that was read begins, 0 for a log read whole
+	Cut         Cut     // "" for a turn that was not cut off
+	Failure     string  // the start of Claude Code's own words of an API error, "" once its Claude went on
+	Noticed     bool    // a note of the server was in the mail that started it
 
 	Said   string // the last words of this turn, "" for none
 	SaidAt float64
@@ -155,15 +157,18 @@ func turnOf(events []event, cut bool, asked *Asked) Turn {
 func (f *folder) add(e event) {
 	t := &f.turn
 	if e.typed != nil {
-		t.Typed = append(t.Typed, *e.typed)
+		typed := *e.typed
+		if e.codex {
+			typed.TurnID, typed.Started = t.turnID, t.Started
+		}
+		t.Typed = append(t.Typed, typed)
 	}
 	if e.starts {
-		t.EmptyWake = false
+		t.turnID = e.turnID
 		t.Started, t.Noticed, t.Ended, t.Cut, t.Failure, t.Said, t.SaidAt, t.Unanswered = e.at, e.noted, 0, "", "", "", 0, nil
 		f.open, f.said, f.refused, f.last = nil, nil, nil, Running
 	}
 	if e.ended {
-		t.EmptyWake = e.signal
 		t.Ended, f.open, f.last = e.at, nil, Ended
 	}
 	if e.claude {

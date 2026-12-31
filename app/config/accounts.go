@@ -165,8 +165,8 @@ func runsScript(name string) bool {
 	return interpreter.MatchString(name) || slices.Contains(shells, name) || slices.Contains([]string{"nodejs", "tsx", "ts-node"}, name)
 }
 
-// programIndex keeps a script or a package with its interpreter. Never call a
-// runner with "queue" in place of a package when its options are ambiguous.
+// programIndex follows package launchers only to recognize a pane.
+// A queue command may not use them.
 func programIndex(args []string) int {
 	if len(args) == 0 {
 		return -1
@@ -196,10 +196,10 @@ func programIndex(args []string) int {
 		script := strings.TrimSuffix(filepath.Base(args[i]), ".js")
 		if slices.Contains(runners, script) {
 			n := runnerIndex(args[i:], script)
-			if n < 0 {
-				return -1
-			}
-			return i + n
+			return i + max(n, 0)
+		}
+		if runsScript(script) {
+			return i + max(programIndex(args[i:]), 0)
 		}
 	}
 	return i
@@ -254,13 +254,38 @@ func Unwrap(args []string) []string {
 	return args
 }
 
+// scriptLauncher is the innermost launcher. A node process running tsx belongs to
+// the tsx account, even when a node account starts a script of the same name.
+func scriptLauncher(prefix []string) string {
+	for _, word := range slices.Backward(prefix) {
+		name := strings.TrimSuffix(filepath.Base(word), ".js")
+		if runsScript(name) || slices.Contains(runners, name) {
+			return name
+		}
+	}
+	return filepath.Base(prefix[0])
+}
+
 // Runs matches the launcher and its script before a lookup by basename.
 // A script and an unrelated executable can both be named claude.
-func (a Account) Runs(args []string) bool {
+func (a Account) Runs(args []string, home string) bool {
 	args = Unwrap(args)
 	words := Unwrap(Command(a.Line))
 	i, j := programIndex(args), programIndex(words)
-	return i > 0 && j > 0 && filepath.Base(args[0]) == filepath.Base(words[0]) && args[i] == words[j]
+	if i <= 0 || j <= 0 {
+		return false
+	}
+	if scriptLauncher(args[:i]) != scriptLauncher(words[:j]) {
+		return false
+	}
+	script := words[j]
+	for _, prefix := range []string{"~/", "$HOME/"} {
+		if path, ok := strings.CutPrefix(script, prefix); ok {
+			script = filepath.Join(home, path)
+			break
+		}
+	}
+	return args[i] == script
 }
 
 // Foreground identifies a program by its executable or the script its interpreter runs.

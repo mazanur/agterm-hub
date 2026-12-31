@@ -12,6 +12,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
+	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/words"
@@ -105,6 +106,14 @@ func (w *Window) resumed(s *agterm.Session, how store.Reopen) bool {
 		return false
 	}
 	for _, slot := range []string{left, right} {
+		pane := s.PaneID(slot)
+		// only a process with the hook can supersede its resume arguments via /new.
+		if thread := stem(w.Hooks.Log(pane)); hooks.HasCodexHook(s.Program(slot)) && thread != "" && w.Hooks.CodexSeen(pane, thread) {
+			if thread == how.Conversation {
+				return true
+			}
+			continue
+		}
 		args := config.Unwrap(s.Program(slot))
 		name := config.Foreground(args)
 		if name == "" || name != "codex" && name != command(how.Launcher) && name != command(w.Settings().Codex) {

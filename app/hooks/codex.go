@@ -2,6 +2,7 @@ package hooks
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 
 const (
 	codexPrompt = "codex"
+	hookSeconds = 45
 	// leave time inside the CLI hook timeout for a reconnect, a bind and the receipt.
 	reconnectTime = 5 * time.Second
 	collectTime   = 2 * time.Second
@@ -23,7 +25,7 @@ const codexCommand = " hook codex"
 
 // CodexHook is the session option for the shell-quoted program of the hub.
 func CodexHook(program string) string {
-	return promptOption + `[{hooks=[{type="command",timeout=` + strconv.Itoa(transcript.CodexHookSeconds) + `,additionalContextLimit=16000,command=` + strconv.Quote(program+codexCommand) + `}]}]`
+	return promptOption + `[{hooks=[{type="command",timeout=` + strconv.Itoa(hookSeconds) + `,additionalContextLimit=16000,command=` + strconv.Quote(program+codexCommand) + `}]}]`
 }
 
 // HasCodexHook distinguishes a task from a fresh Codex started in the same pane.
@@ -110,21 +112,30 @@ func (b *Broker) queue(p *pane, by store.Caller) {
 	go b.signal(by)
 }
 
-// restoreWakes checks the gap between committing delivery and saving the pane.
-func (b *Broker) restoreWakes() {
-	ctx, cancel := context.WithTimeout(context.Background(), commitTime)
-	defer cancel()
+// CheckWakes checks for a stale answer even if the hook never ran. The record may
+// have changed since the round read the mail, so an absent id needs confirmation.
+func (b *Broker) CheckWakes(ctx context.Context, window string, mail []store.Message) {
+	type wake struct{ pane, id string }
+	var check []wake
+	b.mu.Lock()
 	for _, p := range b.panes {
-		if p.WakeID == "" {
-			continue
+		if p.WakeID != "" && (window == "" || p.Window == window) && !slices.ContainsFunc(mail, func(m store.Message) bool { return m.ID == p.WakeID }) {
+			check = append(check, wake{p.ID, p.WakeID})
 		}
-		pending, err := b.Store.Pending(ctx, p.WakeID)
-		if err != nil {
-			warn("check a saved Codex wake", err)
-			continue
-		}
-		if !pending {
-			p.Queued, p.Attempts, p.WakeID = 0, 0, ""
-		}
+	}
+	b.mu.Unlock()
+	for _, w := range check {
+		b.checkWake(ctx, w.pane, w.id)
+	}
+}
+
+func (b *Broker) checkWake(ctx context.Context, paneID, id string) {
+	pending, err := b.Store.Pending(ctx, id)
+	if err != nil {
+		warn("check a Codex wake", err)
+		return
+	}
+	if !pending {
+		b.ForgetWake(paneID, id)
 	}
 }

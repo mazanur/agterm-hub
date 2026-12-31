@@ -104,7 +104,7 @@ func newBench(t *testing.T, app *agtermtest.App) *bench {
 		Hooks: b.hooks, Dialogs: b.dialogs, Sessions: b.sessions, Center: b.center, Items: b.items, Summaries: b.sums,
 		Images: images.New(filepath.Join(dir, "pictures"), filepath.Join(dir, "home")), Words: words.New(cfg, "/bin/agterm-hub"),
 		Settings: func() config.Settings { return b.set }, Now: time.Now, Finder: func(context.Context, string) error { return nil },
-		FindLog: func(conversation string) (string, bool) {
+		FindLog: func(conversation, _ string) (string, bool) {
 			return "/logs/" + conversation + ".jsonl", conversation != ""
 		}, Others: func() []*Window { return b.others }})
 	return b

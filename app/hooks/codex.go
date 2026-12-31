@@ -77,6 +77,9 @@ func (b *Broker) queue(p *pane, by store.Caller) {
 		b.mu.Unlock()
 		return
 	}
+	if id := mail.Letters[0].ID; id != p.WakeID {
+		p.WakeID, p.Attempts = id, 0
+	}
 	p.Queued = b.now()
 	p.Attempts++
 	b.mu.Unlock()

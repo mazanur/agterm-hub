@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -31,8 +32,10 @@ func logsIn(folder, conversation string) []string {
 	var res []string
 	if threadName.MatchString(conversation) {
 		for _, dir := range []string{"sessions/*/*/*", "archived_sessions"} {
-			paths, _ := filepath.Glob(filepath.Join(folder, dir, "rollout-*-"+conversation+".jsonl"))
-			res = append(res, paths...)
+			paths, _ := fs.Glob(os.DirFS(folder), dir+"/rollout-*-"+conversation+".jsonl")
+			for _, path := range paths {
+				res = append(res, filepath.Join(folder, path))
+			}
 		}
 	}
 	root := filepath.Join(folder, "projects")

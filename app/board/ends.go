@@ -45,8 +45,8 @@ func (w *Window) starting(ctx context.Context, t store.Task, l *look) (startStat
 		conversation = ""
 	}
 	other := again && conversation != "" && conversation != reopen.Conversation
-	// an added one began with its own prompt, so no first message has to wait until its Claude listens
-	if conversation != "" && !other && (codex || added || w.Hooks.Listens(s.PaneID(left))) {
+	// an ordinary prompt may come from /new. Only the launch hook or the saved resume id identifies this task.
+	if conversation != "" && !other && (added || codex && again || w.Hooks.Listens(s.PaneID(left))) {
 		b := store.Bound{Conversation: conversation, Pane: s.PaneID(left)}
 		if b.Companions, err = w.companions(ctx, t, b.Conversation, l); err != nil {
 			return startFailed, err

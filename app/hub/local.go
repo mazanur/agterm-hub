@@ -160,7 +160,10 @@ func (s *Server) drafted() ([]int64, error) {
 }
 
 // folders are the config folders with conversation logs.
-func folders(set config.Settings, home string) []string {
+func folders(set config.Settings, home, codex string) []string {
+	if dir := config.CodexHome(codex, home); dir != "" {
+		return []string{dir}
+	}
 	res := []string{cmp.Or(os.Getenv("CODEX_HOME"), filepath.Join(home, ".codex"))}
 	if dir := config.CodexHome(set.Codex, home); dir != "" && dir != res[0] {
 		res = append(res, dir)
@@ -248,7 +251,7 @@ func (s *Server) signalCodex(by store.Caller) error {
 	if line == "" {
 		return errors.New("cannot identify the Codex program for queue. Check the codex command")
 	}
-	_, err = s.Run.Run(ctx, program.Command{Model: config.Account{Line: line},
+	_, err = s.Run.Run(ctx, program.Command{Model: config.Account{Line: line}, Dir: t.Project,
 		Args: []string{"queue", "--thread", by.Conversation, "--message", transcript.CodexSignal}, Limit: 10 * time.Second})
 	if err != nil {
 		return fmt.Errorf("queue a task notification: %s", program.Tail(err))

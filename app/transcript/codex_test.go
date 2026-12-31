@@ -35,7 +35,14 @@ func TestReader_CodexTurns(t *testing.T) {
 	assert.Equal(t, "fixed", turn.Reply)
 	assert.Equal(t, "fixed", turn.Said)
 	assert.Equal(t, "check the page", turn.LastTyped().Text)
-	assert.Equal(t, Stopped, read(start+`{"type":"event_msg","timestamp":4,"payload":{"type":"turn_aborted"}}`+"\n").State)
+	const stopped = `{"type":"event_msg","timestamp":4,"payload":{"type":"turn_aborted"}}
+`
+	assert.Equal(t, Stopped, read(start+stopped).State)
+	later := read(start + stopped + `{"type":"event_msg","timestamp":5,"payload":{"type":"task_started"}}
+{"type":"event_msg","timestamp":6,"payload":{"type":"task_complete","last_agent_message":"other"}}
+`)
+	assert.Equal(t, Ended, later.State)
+	assert.InDelta(t, 4.0, later.LastStop, 0.001)
 }
 
 func TestReader_CodexNoticesLeaveTheLastReply(t *testing.T) {

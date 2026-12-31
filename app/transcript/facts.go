@@ -12,7 +12,7 @@ import (
 
 var (
 	// a row without one of these says nothing here, and most rows are too long to parse for that
-	factRows = [][]byte{[]byte(`"assistant"`), []byte(`"tool_result"`), []byte(`"pr-link"`), []byte(`"task_complete"`)}
+	factRows = [][]byte{[]byte(`"assistant"`), []byte(`"tool_result"`), []byte(`"pr-link"`)}
 	// its other commands, such as web, name a round too and start none
 	revmux = regexp.MustCompile(`(?:^|[\s;&|(/])(?:launch-)?revmux(?:\.sh)?["']?\s+(-[^\n;&|]*)`)
 	// of a round, the task and the name of the run
@@ -30,7 +30,7 @@ type Span struct{ Since, Until float64 }
 
 // Work is what ReadFacts looks at.
 type Work struct {
-	Folders       []string // the config folders of Claude Code, one for each account
+	Folders       []string // the config folders of Claude Code and Codex
 	Conversations []string
 	Spans         []Span // one conversation can have had other tasks before, between and after them
 }
@@ -43,7 +43,7 @@ type Facts struct {
 	Models   []string
 	Efforts  []string
 	Folders  []string // the config folders its conversations ran with
-	Tokens   int      // that Claude wrote
+	Tokens   int      // output tokens
 }
 
 // ReadFacts reads the logs of a task as a stream, however long they are. The second result is false when none of its
@@ -132,6 +132,9 @@ func (c *counter) read(ctx context.Context, path string, spans []Span) (there bo
 		return false, err //nolint:wrapcheck // the caller says what was read
 	}
 	defer f.Close()
+	if id := CodexThread(path); id != "" {
+		return c.rollout(ctx, f, id, spans)
+	}
 	err = eachLine(f, func(line []byte) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -185,14 +188,7 @@ func (c *counter) call(b block) {
 		c.asks[b.ID] = true
 	case toolBash:
 		command := b.Input.call(b.ID, b.Name).Command()
-		for _, m := range revmux.FindAllStringSubmatch(strings.ReplaceAll(command, "\\\n", " "), -1) {
-			if round := [2]string{flag(taskFlag, m[1]), flag(runFlag, m[1])}; round[0] != "" && round[1] != "" {
-				c.rounds[round] = true
-			}
-		}
-		if creates.MatchString(command) {
-			c.creates[b.ID] = true
-		}
+		c.command(b.ID, command)
 	}
 }
 
@@ -207,10 +203,14 @@ func (c *counter) result(b factBlock) {
 	if !b.Content.plain {
 		text = strings.Join(texts(b.Content.blocks), "\n")
 	}
+	c.output(b.CallID, text)
+}
+
+func (c *counter) output(id, text string) {
 	for _, m := range reviewed.FindAllStringSubmatch(text, -1) {
 		c.answered[m[1]] = true
 	}
-	if !c.creates[b.CallID] {
+	if !c.creates[id] {
 		return
 	}
 	if links := made.FindAllString(text, -1); len(links) > 0 {
@@ -230,5 +230,16 @@ func flag(name *regexp.Regexp, args string) string {
 func add(list *[]string, value string) {
 	if !slices.Contains(*list, value) {
 		*list = append(*list, value)
+	}
+}
+
+func (c *counter) command(id, command string) {
+	for _, m := range revmux.FindAllStringSubmatch(strings.ReplaceAll(command, "\\\n", " "), -1) {
+		if round := [2]string{flag(taskFlag, m[1]), flag(runFlag, m[1])}; round[0] != "" && round[1] != "" {
+			c.rounds[round] = true
+		}
+	}
+	if creates.MatchString(command) {
+		c.creates[id] = true
 	}
 }

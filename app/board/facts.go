@@ -92,7 +92,7 @@ func (w *Window) tellFacts(ctx context.Context, t store.Task) (err error) {
 	if t.Conversation != "" && !slices.Contains(conversations, t.Conversation) {
 		conversations = append(conversations, t.Conversation)
 	}
-	found, there, err := w.ReadFacts(ctx, conversations, spansOf(t, lines[at], lines))
+	found, there, err := w.ReadFacts(ctx, t.Codex, conversations, spansOf(t, lines[at], lines))
 	if err != nil {
 		return err
 	}

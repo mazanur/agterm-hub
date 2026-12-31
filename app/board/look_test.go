@@ -183,6 +183,8 @@ func TestWindow_AnAgentIsKnownByItsProgram(t *testing.T) {
 			{"codex", []string{"node", "/usr/local/bin/codex"}, screen.Codex},
 			{"Claude script", []string{"node", "/opt/claude"}, screen.Claude},
 			{"agy script", []string{"node", "/opt/agy"}, screen.Agy},
+			{"versioned node", []string{"node22", "/opt/claude"}, screen.Claude},
+			{"lua", []string{"lua", "/opt/agy"}, screen.Agy},
 			{"macOS Python", []string{"/opt/Python.app/Contents/MacOS/Python", "/opt/claude"}, screen.Claude},
 			{"versioned Python", []string{"python3.12", "/opt/claude"}, screen.Claude},
 			{"tsx", []string{"tsx", "/opt/agy"}, screen.Agy},

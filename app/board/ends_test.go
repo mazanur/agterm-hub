@@ -585,6 +585,10 @@ func codexTask(b *bench) store.Task {
 	assert.Empty(t, b.aTask(task.ID).Conversation)
 	const id = "00000000-1234-7000-8000-123456789abc"
 	b.deaf[task.Pane] = true
+	b.runs(task.Session, "rollout-date-00000000-1234-7000-8000-000000000001")
+	b.round()
+	require.Empty(t, b.aTask(task.ID).Conversation)
+	b.deaf[task.Pane] = false
 	b.runs(task.Session, "rollout-date-"+id)
 	b.round()
 	b.round()
@@ -687,7 +691,11 @@ func TestWindow_CodexReturnsTheTextStoppedByEsc(t *testing.T) {
 				assert.Empty(t, b.bGets(task))
 				b.bStops(task)
 				b.hooks.ListensFunc = func(string) bool { return true }
-				b.after(31 * time.Second)
+				b.round()
+				b.after(time.Second)
+				b.works(task)
+				b.after(time.Second)
+				b.ends(task, "other work")
 				b.round()
 				mail, err := b.Store.Undelivered(b.ctx(), b.id)
 				require.NoError(t, err)

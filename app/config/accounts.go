@@ -15,7 +15,7 @@ var envValues = map[string]int{"-u": 1, "--unset": 1, "-P": 1, "-C": 1, "--chdir
 // Account is a command that starts Claude Code, with its config folder.
 type Account struct {
 	Line   string // the command with its arguments
-	Name   string // base name of its program
+	Name   string // foreground program or script
 	Folder string // absolute path of its config folder
 }
 
@@ -32,7 +32,7 @@ func (s Settings) Accounts(home string) []Account {
 		if folder == "~" || strings.HasPrefix(folder, "~/") {
 			folder = filepath.Join(home, folder[1:])
 		}
-		res = append(res, Account{Line: line, Name: filepath.Base(words[0]), Folder: filepath.Clean(folder)})
+		res = append(res, Account{Line: line, Name: Foreground(words), Folder: filepath.Clean(folder)})
 	}
 	return res
 }
@@ -156,7 +156,7 @@ func shellWords(line string) []shellWord {
 	return res
 }
 
-var python = regexp.MustCompile(`(?i)^python(?:\d+(?:\.\d+)*)?$`)
+var interpreter = regexp.MustCompile(`(?i)^(python|node|lua|ruby|perl|php|luajit|pypy|tclsh)(?:\d+(?:\.\d+)*)?$`)
 
 // programIndex keeps a script or a package with its interpreter. Never call a
 // runner with "queue" in place of a package when its options are ambiguous.
@@ -181,7 +181,7 @@ func programIndex(args []string) int {
 		return runnerIndex(args, head)
 	case "node", "nodejs", "tsx", "ts-node", "ruby", "perl", "sh", "bash", "zsh", "dash", "ksh", "fish":
 	default:
-		if !python.MatchString(head) {
+		if !interpreter.MatchString(head) {
 			return 0
 		}
 	}
@@ -252,12 +252,31 @@ func Foreground(args []string) string {
 	return name
 }
 
+// queueProgram allows stripping flags only after a recognizable Codex command.
+// In particular a script can itself be a runner, such as node npx-cli.js.
+func queueProgram(args []string, i int) bool {
+	if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+		return false
+	}
+	for _, word := range args[:i+1] {
+		if strings.Contains(word, "/") && !filepath.IsAbs(word) && !strings.HasPrefix(word, "~/") && !strings.HasPrefix(word, "@openai/codex") {
+			return false
+		}
+	}
+	name := filepath.Base(args[i])
+	if name == "codex" || name == "codex.js" || strings.HasPrefix(name, "codex@") || strings.HasSuffix(name, " codex") {
+		return true
+	}
+	// a standalone wrapper needs no argument parsing and must accept queue itself.
+	return i == 0 && len(args) == 1 && !slices.Contains([]string{"uv", "uvx", "pipx", "corepack", "sudo", "xargs"}, name)
+}
+
 // Launcher keeps the environment and the program of a shell line. Flags for the
 // interactive terminal would make a separate queue command fail.
 func Launcher(line string) string {
 	args := Command(line)
 	i := programIndex(args)
-	if i < 0 || i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+	if i < 0 || !queueProgram(args, i) {
 		// an unrecognized wrapper could otherwise run "queue" as a program.
 		return ""
 	}

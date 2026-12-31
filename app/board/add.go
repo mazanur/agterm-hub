@@ -14,6 +14,7 @@ import (
 
 // Adding is a session that was there already, to be shown on the page.
 type Adding struct {
+	Codex   bool // the caller is Codex, even before agterm knows the foreground program
 	Title   string
 	Source  string // the program that opened it, whose task stays out of sight until it needs the user. "" for a person
 	Session string // "" for the one that asks
@@ -70,11 +71,8 @@ func (w *Window) Add(ctx context.Context, a Adding) (said string, here bool, err
 }
 
 func (w *Window) joining(ctx context.Context, a Adding, s *agterm.Session, l *look) (store.Joining, error) {
-	if s.RemoteHost != "" || s.Content == "page" {
-		return store.Joining{}, refuse("Only a session of this Mac with a terminal can be added")
-	}
-	if w.agent(s, left) == screen.Codex {
-		return store.Joining{}, refuse("Only Codex tasks started by the hub have its mail hook and can be followed")
+	if err := w.addable(a, s); err != nil {
+		return store.Joining{}, err
 	}
 	// a session made a moment ago, or while the display sleeps, has no pane yet
 	pane := s.PaneID(left)
@@ -84,7 +82,7 @@ func (w *Window) joining(ctx context.Context, a Adding, s *agterm.Session, l *lo
 	}
 	own := s.ID == a.Caller.Session
 	if own {
-		if conversation = a.Caller.Conversation; conversation == "" || a.Caller.Pane != pane {
+		if conversation = a.Caller.Conversation; conversation == "" || a.Caller.Pane != pane || !w.claude(s) {
 			return store.Joining{}, refuse("Only the Claude in the left pane can add its own session")
 		}
 	}
@@ -128,4 +126,14 @@ func (w *Window) Asks(ctx context.Context, by store.Caller) (string, error) {
 		return "", w.replied(err)
 	}
 	return fmt.Sprintf("%d\n%s", t.Need, t.Line), nil
+}
+
+func (w *Window) addable(a Adding, s *agterm.Session) error {
+	if s.RemoteHost != "" || s.Content == "page" {
+		return refuse("Only a session of this Mac with a terminal can be added")
+	}
+	if w.agent(s, left) == screen.Codex || s.ID == a.Caller.Session && a.Codex {
+		return refuse("Only Codex tasks started by the hub have its mail hook and can be followed")
+	}
+	return nil
 }

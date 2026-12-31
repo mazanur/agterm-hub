@@ -336,25 +336,20 @@ func (w *Window) wakeCodex(ctx context.Context, log string, m store.Message, typ
 	if err != nil {
 		return false, err
 	}
-	// the initial prompt already has a waiting hook. Later messages stay in
-	// the store until the turn ends so that Esc cannot leave a wake in the CLI.
-	if turn.State == transcript.Running {
-		return w.Hooks.Listens(m.Pane), nil
+	stop := turn.LastStop
+	if turn.State == transcript.Stopped {
+		stop = max(stop, turn.Ended)
 	}
-	if turn.State != transcript.Stopped {
-		return true, nil
-	}
-	if typed {
+	if stop > 0 {
 		at, err := w.Store.TypedAt(ctx, m)
 		if err != nil {
 			return false, fmt.Errorf("read when a text was typed: %w", err)
 		}
-		if at > turn.Ended {
-			return true, nil
+		// retire an interrupted message now. The next round may see a different turn.
+		if at <= stop || turn.State == transcript.Stopped && !typed && m.Kind != store.MailJob {
+			return false, w.giveUp(ctx, m, store.RefusedError("The turn was interrupted before this message was delivered"))
 		}
 	}
-	if w.now() > max(turn.Ended, m.Created)+startSeconds {
-		return false, w.giveUp(ctx, m, errNotListening)
-	}
-	return false, nil
+	// only the prompt hook already in this turn may collect mail while it runs.
+	return turn.State != transcript.Running || w.Hooks.Listens(m.Pane), nil
 }

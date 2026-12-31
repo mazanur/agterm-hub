@@ -424,7 +424,11 @@ func (w *Window) history(ctx context.Context, c Call) (string, error) {
 	if err != nil {
 		return "", err //nolint:wrapcheck // Command says it
 	}
-	logs := w.logsOf(conversationsIn(lines))
+	task, err := w.Store.Reports(ctx, c.Caller)
+	if err != nil {
+		return "", fmt.Errorf("read the task of the session: %w", err)
+	}
+	logs := w.logsOf(conversationsIn(lines), task.Codex)
 	if logs == "" {
 		logs = "No log of an earlier conversation is left."
 	}

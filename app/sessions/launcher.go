@@ -121,7 +121,7 @@ func (s *Sessions) codex(line string, o Opening) (agents, error) {
 		return agents{}, refused("no command for Codex is set")
 	}
 	if config.Launcher(line) == "" {
-		return agents{}, refused("cannot identify the Codex program for queue. Set codex to the executable followed by its flags")
+		return agents{}, refused("cannot identify the Codex program for queue. Use codex, an absolute path to codex or a standalone wrapper without flags")
 	}
 	if !slices.Contains(args, "--no-daemon") {
 		line += " --no-daemon"

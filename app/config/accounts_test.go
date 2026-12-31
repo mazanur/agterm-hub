@@ -12,6 +12,7 @@ func TestSettings_Accounts(t *testing.T) {
 		entry string
 		want  Account
 	}{
+		{"node /opt/work-claude=/some/folder", Account{"node /opt/work-claude", "work-claude", "/some/folder"}},
 		{"claude", Account{"claude", "claude", usual}},
 		{"claude2=~/.claude2", Account{"claude2", "claude2", "/home/user/.claude2"}},
 		{"claude2=~", Account{"claude2", "claude2", "/home/user"}},
@@ -63,6 +64,11 @@ func TestCommand(t *testing.T) {
 
 func TestLauncher_LeavesInteractiveFlagsOutOfQueue(t *testing.T) {
 	for line, want := range map[string]string{
+		"node /opt/npm/bin/npx-cli.js -y @openai/codex":               "",
+		"uvx --from tools codex":                                      "",
+		"./tools/codex":                                               "",
+		"node tools/codex.js":                                         "",
+		"custom-runner --from tools codex":                            "",
 		"bun x @openai/codex -m model":                                "bun x @openai/codex",
 		"bun x":                                                       "",
 		"bun run codex --no-daemon":                                   "bun run codex",

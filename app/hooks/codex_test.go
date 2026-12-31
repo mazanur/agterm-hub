@@ -106,7 +106,7 @@ func TestBroker_CodexRetriesOnlyAnIdleThreadAndStops(t *testing.T) {
 	assert.True(t, e.Takes("P1", transcript.Turn{Started: now + 1, Ended: now + 2, State: transcript.Ended}))
 	e.mu.Lock()
 	assert.Zero(t, e.panes["P1"].Queued)
-	assert.Zero(t, e.panes["P1"].Attempts)
+	assert.Equal(t, 1, e.panes["P1"].Attempts)
 	e.mu.Unlock()
 }
 
@@ -148,4 +148,24 @@ func TestBroker_CodexCollectsANoteOnlyOnce(t *testing.T) {
 	e.mu.Lock()
 	assert.Zero(t, e.panes["P1"].Queued)
 	e.mu.Unlock()
+}
+
+func TestBroker_AnEmptyTurnDoesNotAcknowledgeAMessage(t *testing.T) {
+	e := newEnv(t)
+	now := store.Now()
+	e.Now = func() float64 { return now }
+	signals := make(chan string, 3)
+	e.Signal = func(by store.Caller) error { signals <- by.Conversation; return nil }
+	e.tell(event(codexPrompt, now, fields{"hook_event_name": "UserPromptSubmit", "session_id": thread, "transcript_path": "rollout-date-" + thread + ".jsonl", "prompt": "hello"}))
+	assert.False(t, e.Listens("P1"))
+	e.postTo(thread, "waiting")
+	for attempt := 1; attempt <= 2; attempt++ {
+		assertSignal(t, signals)
+		now += 32
+		turn := transcript.Turn{State: transcript.Ended, Started: now - 31, Ended: now - 29}
+		assert.Equal(t, attempt == 1, e.Takes("P1", turn))
+		if attempt == 1 {
+			e.Deliver("P1", false)
+		}
+	}
 }

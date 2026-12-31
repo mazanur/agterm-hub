@@ -104,5 +104,11 @@ func TestWindow_ASeparateCodexCannotAddItself(t *testing.T) {
 		by := store.Caller{Window: b.id, Session: id, Pane: b.pane(id), Conversation: "side"}
 		_, _, err := b.Add(b.ctx(), Adding{Title: "fix the parser", Caller: by})
 		require.ErrorContains(t, err, "Codex")
+		b.app.ChangeSession(id, func(s *agtermtest.Session) { s.Left.Foreground = nil })
+		_, _, err = b.Add(b.ctx(), Adding{Title: "fix", Caller: by})
+		require.Error(t, err)
+		b.app.ChangeSession(id, func(s *agtermtest.Session) { s.Left.Foreground = []string{"claude"} })
+		_, _, err = b.Add(b.ctx(), Adding{Title: "fix", Codex: true, Caller: by})
+		require.ErrorContains(t, err, "Codex")
 	})
 }

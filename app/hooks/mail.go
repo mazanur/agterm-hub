@@ -93,6 +93,9 @@ func (b *Broker) enter(e Event) (*waiter, *pane) {
 			return nil, nil
 		}
 		thread = in.Conversation
+		if p.WakeID == "" {
+			p.Initial = true
+		}
 	}
 	if p.waiter != nil {
 		close(p.waiter.over)
@@ -105,8 +108,8 @@ func (b *Broker) leave(p *pane, w *waiter, woke bool) {
 	b.mu.Lock()
 	if p.waiter == w {
 		p.waiter = nil
-		if w.thread != "" && p.Conversation == w.thread {
-			p.Queued, p.Attempts = 0, 0
+		if w.thread != "" && p.Conversation == w.thread && woke {
+			p.Initial, p.Queued, p.Attempts, p.WakeID = false, 0, 0, ""
 		}
 	} else if w.thread != "" {
 		woke = false

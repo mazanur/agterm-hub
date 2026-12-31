@@ -179,9 +179,9 @@ type Params struct {
 	Now       func() time.Time
 	Since     float64 // when the server began, which the waiting hooks come back to within seconds
 	// FindLog is the transcript of a conversation, false when it is gone
-	FindLog func(conversation string) (string, bool)
+	FindLog func(conversation, codex string) (string, bool)
 	// ReadFacts reads what the logs of these conversations say of the work in the spans, false when none is there
-	ReadFacts func(ctx context.Context, conversations []string, spans []transcript.Span) (transcript.Facts, bool, error)
+	ReadFacts func(ctx context.Context, codex string, conversations []string, spans []transcript.Span) (transcript.Facts, bool, error)
 	// Account is the name of the command that uses a config folder of Claude Code, "" for none
 	Account func(folder string) string
 	// Others gives the other windows of the same agterm that have a hub

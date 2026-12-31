@@ -29,13 +29,14 @@ const (
 // Turn is what a log says about the current or last turn of its session. Turns that only a note of the server started
 // are left out of it. Its lists are shared with other callers and never changed.
 type Turn struct {
-	State   State
-	Started float64 // 0 when its start is out of sight
-	Ended   float64 // 0 while it runs
-	Since   float64 // where the part of the log that was read begins, 0 for a log read whole
-	Cut     Cut     // "" for a turn that was not cut off
-	Failure string  // the start of Claude Code's own words of an API error, "" once its Claude went on
-	Noticed bool    // a note of the server was in the mail that started it
+	LastStop float64 // latest interruption seen in this log, including before a newer turn
+	State    State
+	Started  float64 // 0 when its start is out of sight
+	Ended    float64 // 0 while it runs
+	Since    float64 // where the part of the log that was read begins, 0 for a log read whole
+	Cut      Cut     // "" for a turn that was not cut off
+	Failure  string  // the start of Claude Code's own words of an API error, "" once its Claude went on
+	Noticed  bool    // a note of the server was in the mail that started it
 
 	Said   string // the last words of this turn, "" for none
 	SaidAt float64
@@ -198,8 +199,10 @@ func (f *folder) part(p part, at float64) {
 		}
 		f.open = append(f.open[:i:i], f.open[i+1:]...)
 	case partFailed:
+		t.LastStop = at
 		t.Cut, t.Ended, t.Failure = APIError, at, p.text
 	case partCut, partCutAsked:
+		t.LastStop = at
 		t.Cut, t.Ended, f.open = Interrupted, at, nil
 		// a check that refuses a question fails its call too, and this end only follows one that was on screen
 		if p.kind == partCutAsked {

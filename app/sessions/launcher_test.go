@@ -81,3 +81,9 @@ func TestQuoted(t *testing.T) {
 		assert.Equal(t, want, quoted(text))
 	}
 }
+
+func TestLaunchers_ScriptKeepsItsAccount(t *testing.T) {
+	set := config.Settings{Claude: []string{"claude", "node /opt/work-claude=/some/folder"}}
+	own := launchers{claude: set.Accounts("")}
+	assert.Equal(t, "/some/folder", own.fresh(agterm.Session{Foreground: []string{"node", "/opt/work-claude"}}).Folder)
+}

@@ -39,7 +39,9 @@ type pane struct {
 
 // talk is what a pane keeps only as long as its conversation.
 type talk struct {
-	Queued       float64            `json:"queued,omitempty"` // time of a Codex wake awaiting its hook
+	Initial      bool               `json:"initial,omitempty"` // a fixed launch prompt whose first delivery has not completed
+	WakeID       string             `json:"wake_id,omitempty"` // the first message still waiting for acknowledgement
+	Queued       float64            `json:"queued,omitempty"`  // time of a Codex wake awaiting its hook
 	Attempts     int                `json:"attempts,omitempty"`
 	Window       string             `json:"window"`
 	Session      string             `json:"session"`
@@ -311,12 +313,13 @@ func (b *Broker) Log(paneID string) string {
 	return ""
 }
 
-// Listens is whether something waits to wake the Claude in a pane.
+// Listens includes the initial Codex prompt while a round can still bind its
+// thread. A regular prompt updates the log but cannot authorize that binding.
 func (b *Broker) Listens(paneID string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	p := b.panes[paneID]
-	return p != nil && p.waiter != nil
+	return p != nil && (p.waiter != nil || p.Initial)
 }
 
 // Takes is whether something will read the mail of a pane: its waiter, or the turn t of its log that runs, or one that
@@ -337,18 +340,14 @@ func (b *Broker) Takes(paneID string, t transcript.Turn) bool {
 		if p.waiter != nil || p.Queued == 0 || t.State == transcript.Running {
 			return true
 		}
-		if t.Started > p.Queued {
-			p.Queued, p.Attempts = 0, 0
-			changed = true
-			return true
-		}
-		if b.now() < max(t.Ended, p.Queued)+startSeconds {
+		// a turn can end without running the hook. It does not acknowledge any mail.
+		if t.Started <= p.Queued && b.now() < max(t.Ended, p.Queued)+startSeconds {
 			return true
 		}
 		p.Queued = 0
 		changed = true
 		if p.Attempts >= 2 {
-			p.Attempts = 0
+			p.Attempts, p.WakeID = 0, ""
 			return false
 		}
 		return true

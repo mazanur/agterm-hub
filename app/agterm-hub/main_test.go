@@ -190,7 +190,8 @@ func TestRun_TheKeyStartsAServerThatOutlivesIt(t *testing.T) {
 			}
 		}
 	})
-	session := app.AddSession(agtermtest.Session{Name: "app", Cwd: os.Getenv("HOME"), Selected: true})
+	t.Setenv("CODEX_THREAD_ID", "")
+	session := app.AddSession(agtermtest.Session{Name: "app", Cwd: os.Getenv("HOME"), Selected: true, Left: agtermtest.Pane{Foreground: []string{"claude"}}})
 	node, _ := app.Session(session)
 	t.Setenv("AGT_SOCKET", app.Socket())
 	t.Setenv("AGT_WINDOW_ID", app.Window())
@@ -282,6 +283,7 @@ func TestPlaceFrom_TakesTheSessionFromAgterm(t *testing.T) {
 	p, err = placeFrom(func(name string) string { return env[name] })
 	require.NoError(t, err)
 	assert.Equal(t, "T1", p.caller.Conversation)
+	assert.True(t, p.codex)
 	env = map[string]string{"AGT_WINDOW_ID": "W2", "AGT_SESSION_ID": "S2", "AGT_SOCKET": "/b", "AGTERM_WINDOW_ID": "W1"}
 	p, err = placeFrom(func(name string) string { return env[name] })
 	require.NoError(t, err)

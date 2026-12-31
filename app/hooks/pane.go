@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/transcript"
 )
 
@@ -32,8 +33,10 @@ type pane struct {
 	ID string `json:"id"`
 	talk
 
-	waiter *waiter
-	hands  chan struct{} // full while a hook of this pane shows mail, used without the lock and so never set again
+	attempts int
+	queued   float64 // time of a Codex wake still awaiting its hook
+	waiter   *waiter
+	hands    chan struct{} // full while a hook of this pane shows mail, used without the lock and so never set again
 }
 
 // talk is what a pane keeps only as long as its conversation.
@@ -101,6 +104,7 @@ func (p *pane) follows(e Event, in payload, now float64) bool {
 			return false
 		}
 		p.letGo()
+		p.queued, p.attempts = 0, 0
 		p.talk = talk{Conversation: in.Conversation, Since: e.At}
 	}
 	old := before(e.At, p.seen, now)
@@ -327,6 +331,17 @@ func (b *Broker) Takes(paneID string, t transcript.Turn) bool {
 	if p == nil {
 		return false
 	}
+	if transcript.CodexThread(p.Log) != "" {
+		// A queued prompt can legitimately wait behind a whole turn.
+		if p.waiter != nil || p.queued == 0 || b.now() < max(t.Ended, p.queued)+startSeconds {
+			return true
+		}
+		if p.attempts >= 2 {
+			return false
+		}
+		p.queued = 0
+		return true
+	}
 	if p.Busy == 0 {
 		return p.waiter != nil
 	}
@@ -362,6 +377,11 @@ func (b *Broker) Deliver(paneID string, wake bool) {
 		p.bounds(0, now, now)
 	}
 	p.news()
+	if p.waiter == nil && b.Signal != nil && transcript.CodexThread(p.Log) != "" && p.queued == 0 {
+		p.queued = b.now()
+		p.attempts++
+		go b.signal(store.Caller{Window: p.Window, Session: p.Session, Pane: p.ID, Conversation: p.Conversation})
+	}
 	b.mu.Unlock()
 	b.save()
 }

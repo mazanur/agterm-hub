@@ -48,7 +48,7 @@ never opened the lists of GitHub and GitLab (`unopened`), before which nothing i
 | `hub_test.go` | tasks: `work`, `trio`, `three`, `many`; folders: `project`, `checkout` (with an origin); the record: `task`, `tasks`, `lines`, `entries`, `newest`, `draft`, `drafts`, `savedPlace`; writing past the server: `change`, `sql`; `post`, `round`, `restart` |
 | `claude_test.go` | the Claude of a session: `h.claude("S1")`, `h.boss` for the supervisor. Its transcript (`talk`, `adds` with `prompt`, `said`, `calls`, `returned`, `ended`), its commands (`run`, `try`), its hooks (`hook`), its mail (`takes` at work, `listen` and `got` when idle, `deaf`). Once the server started another one in a session, `h.claude` gives that one |
 | `dialogs_test.go` | `asks` for a question dialog, `permits` for a permission, `shows` for any other screen, `onKeys` and `typed` for what is typed there |
-| `reviews_test.go` | `review` with `decide` and `remark`, `approves` for a draft, `submitted`, what is open over the hub: `overHub` for a review, `panel` for a session |
+| `reviews_test.go` | `review` with `decide` and `remark`, `approves` for a draft, `submitted`, what is open over the hub: `overHub` for a review, `panel` for a session, `folder` for files |
 | `chats_test.go` | `asked`, `answered` |
 | `items_test.go` | lists of GitHub and GitLab: `found`, `thread`, `month`, `checked`, `attention`, `openItem` |
 | `calm_test.go` | `calm`, a day whose tasks are all filed |
@@ -71,6 +71,8 @@ A test waits for a state, never for a time.
 - `p.noNews(func() { ... })` keeps the state of the page as it is during some steps.
 - `p.click` presses once the element itself can be hit. A press that hit it and gave no click fails the test, since the
   page lost it. So does an error of the page. For one that is expected read `p.wrong()`, which forgets it.
+- An error "ResizeObserver loop" names no part of the page. The log of the test then has the last sizes the page was told
+  of and those at the loop: a part with another size in both is the one that changed.
 - A test never touches the user's Mac. A copy goes to `window.copied`, and a right click that the page leaves to the Mac's
   own menu sets `window.native` in place of opening it. Never take these guards out of `pool_test.go`.
 - The clock of autopilot takes 3 s at least (`autopilot-seconds`). It is the only true wait.

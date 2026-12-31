@@ -460,7 +460,7 @@ func TestNow(t *testing.T) {
 	assert.Greater(t, Now(), 1.7e9)
 }
 
-func TestUpgrade_ExistingTasksHaveNoDelegatedExecutor(t *testing.T) {
+func TestUpgrade_ExistingTasksKeepClaude(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hub.db")
 	db, err := connect(path, "_txlock=immediate")
 	require.NoError(t, err)
@@ -474,7 +474,7 @@ func TestUpgrade_ExistingTasksHaveNoDelegatedExecutor(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, s.Close()) })
 	old, err := s.Task(t.Context(), "W1", 1)
 	require.NoError(t, err)
-	assert.Empty(t, old.Executor)
+	assert.Empty(t, old.Codex)
 	assert.Equal(t, "C1", old.Conversation)
 	assert.FileExists(t, path+".version-2")
 }

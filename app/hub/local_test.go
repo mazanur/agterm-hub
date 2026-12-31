@@ -1,8 +1,6 @@
 package hub
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,7 +8,6 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
 )
@@ -48,17 +45,4 @@ func TestNow_IsInTheZoneOfThisMac(t *testing.T) {
 	assert.Equal(t, at.Local().Format("15:04 -0700"), at.Format("15:04 -0700"))
 	t.Setenv("TZ", "UTC")
 	assert.NotNil(t, now().Location())
-}
-
-func TestServer_SettingsKeepTheSummaryAccountSeparate(t *testing.T) {
-	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, config.File), []byte("claude = main=~/account\nsummary-agent = agy\nagy = my-agy\ntask-executor = codex\n"), 0o600))
-	cfg, err := config.Load(dir)
-	require.NoError(t, err)
-	var s Server
-	s.Config, s.Home = cfg, dir
-	got := s.summarySettings()
-	assert.Equal(t, "agy", got.Agent)
-	assert.Equal(t, config.Account{Line: "my-agy"}, got.Account)
-	assert.Empty(t, got.Model)
 }

@@ -338,9 +338,9 @@ func TestStore_ATaskKeepsWhoStartedIt(t *testing.T) {
 func TestStore_ExecutorBelongsToTheSessionBoundToTheTask(t *testing.T) {
 	e := newEnv(t)
 	task := e.assigned("")
-	e.do(e.BindSession(e.ctx(), task.ID, Opened{Session: "S1", Pane: "P1", Executor: "codex"}))
+	e.do(e.BindSession(e.ctx(), task.ID, Opened{Session: "S1", Pane: "P1", Codex: "codex"}))
 	e.do(e.BindConversation(e.ctx(), task.ID, Bound{Conversation: "C1"}))
-	assert.Equal(t, "codex", e.task(task.ID).Executor)
+	assert.Equal(t, "codex", e.task(task.ID).Codex)
 	e.do(e.BindSession(e.ctx(), task.ID, Opened{Session: "S2", Pane: "P2"}))
-	assert.Empty(t, e.task(task.ID).Executor)
+	assert.Empty(t, e.task(task.ID).Codex)
 }

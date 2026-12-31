@@ -38,30 +38,35 @@ How the hub starts the agents that do your tasks.
 | Setting | Takes | Built in | What it is for |
 |---|---|---|---|
 | `claude` | list | `claude` | What you type in a terminal to start Claude Code. List every command you use: the hub recognizes your Claude sessions by them. A new task takes the command its project’s session was started with, or the first one here. When a command of yours starts a second account, add the config folder of that account, as in claude2=~/.claude2, with quotes around a folder that has a space. |
-| `codex` | text | `codex` | The command that starts Codex for tasks, summaries and the lists of GitHub and GitLab. |
-| `agy` | text | `agy` | The command that starts Antigravity for tasks, summaries and the lists of GitHub and GitLab. |
-| `task-executor` | `claude`, `codex`, `agy` | `claude` | For new tasks, Claude can do the work or coordinate Codex or Antigravity in the right pane. The two agents exchange messages through agterm. This takes the place of copying the second agent from the project. Claude still reports to the hub. |
-| `peer-agent` | `true`, `false` | `false` | When Claude does the work, copy the second agent from the project session into new tasks. Off: Claude works alone. |
+| `codex` | text | `codex` | What you type in a terminal to start Codex. It can run a task on its own or beside Claude, see “Start the second agent too”, and as a judge for the lists of GitHub and GitLab when you pick it there. |
+| `agy` | text | `agy` | What you type in a terminal to start the Antigravity CLI. It can run beside Claude or judge the lists of GitHub and GitLab. |
+| `task-executor` | `claude`, `codex` | `claude` | Start new tasks with Claude Code or with Codex alone. The supervisor stays on Claude Code. A paused task keeps its agent. |
+| `peer-agent` | `true`, `false` | `false` | For Claude tasks, when your session of a project has a second agent in its right pane, such as Codex, a new task there gets one as well. Off: a new task has Claude alone. |
 | `permission-mode` | `own`, `default`, `acceptEdits`, `plan`, `auto` | `own` | What Claude may do in a new task without asking you. “own” keeps the mode of your Claude Code settings. The others are the modes of Claude Code: “default” asks, “acceptEdits” edits files without asking, “plan” only makes a plan, “auto” lets Claude Code decide what is safe. |
 
-With `task-executor = codex` or `agy` the hub starts both programs, even for a project with no split.
-Claude receives the task through the usual hooks. The agents get instructions to exchange the assignment,
-questions and result through their pane mailboxes. The executor sees the work it is given and runs with its
-own permissions. A handoff grants no approvals. If either CLI cannot use `agtermctl msg`, check both panes.
-The handoff depends on the agents following the instructions. It does not replace Claude as the hub's
-source of progress, approvals or history. On resume, the coordinator keeps its conversation and the
-executor starts fresh. Its role comes from the task record, even when the previous executor has exited.
-Before handing off work again, the coordinator checks what the previous run already changed.
+For `task-executor = codex` use a local Codex CLI with `--no-daemon`, `queue --thread` and
+`UserPromptSubmit` hooks (tested with 0.180.0). The task opens a single pane. On the first start,
+review the hook that calls `agterm-hub hook codex` in that pane. If you skipped it, trust that
+hook in `/hooks` and start the task again. The hub never bypasses hook trust or changes your
+global hooks. Codex uses its own approval and sandbox settings. It must be able to call the hub
+command and reach its local socket for reports. If a macOS Codex permission profile blocks
+`stage`, `need` or `finish` with “operation not permitted”, review its Unix socket policy.
+The agterm socket and the hub socket are different. For an existing profile named `work`,
+the entry under `[permissions.work.network.unix_sockets]` for the default state folder is
 
-The agents use `agtermctl msg` in their own panes. A read that times out (exit 124) is retried while
-the other agent works. After sending a result the executor waits for corrections or release. The
-coordinator acknowledges the release reply before finishing. An unread message keeps the session open.
-If an agent has already ended its turn, a queued message alone may not wake it.
+```toml
+"/Users/USER/Library/Application Support/agterm-hub/hub.sock" = "allow"
+```
 
-Permission prompts for these commands are separate from the hub's own commands. For example, to allow
-only the waiting read in Claude Code, add `Bash(agtermctl msg read --wait --timeout 60)` to the allow
-list in its permission settings. Review send and acknowledgement requests separately. The hub adds
-no permissions for mailbox commands.
+Use the absolute path for your user. This lets commands under that profile reach the hub control
+socket. Only allow it for a profile you trust. The hub does not change your permission profile.
+Keep Codex launcher flags in the setting, not hidden in a wrapper that also runs for `queue`.
+Only tasks the hub starts get this hook. A separate Codex session cannot be added as a running task.
+
+The launch command and later queue calls carry a fixed prompt. The hook gets the waiting text
+for its session, pane and thread from the hub. New messages can wait for the current turn to end.
+A queue receipt alone does not mark a message delivered. Keep the same Codex account and home
+when resuming. The supervisor, summaries and tasks already running keep their agents.
 
 ### Supervisor
 
@@ -91,7 +96,9 @@ A project is a git checkout. Those with a session open in agterm can get tasks, 
 | `file-minutes` | 1 to 1440 m | `5` | A completed task you have not opened moves from Tasks to Done after this time. One you have read moves as you leave it. |
 | `completed-hours` | 1 to 720 h | `24` | How old the tasks in Done can be. The clock in the bar shows all older ones too. |
 | `chat-agents` | 1 to 30 | `8` | Each chat has an agent of its own that remembers it. The chats you wrote in last keep theirs, this many of them. In an older one you can go on as well: a new agent reads the chat first. |
-| `panel-size` | 20 to 100 % | `95` | How much of the hub a panel over it takes when you open a session, a file or a web page from here. At 100 it covers all of the hub. |
+| `panel-size` | 20 to 100 % | `95` | How much of the hub a panel over it takes when you open a session, files or a web page from here. At 100 it covers all of the hub. |
+| `terminal-button` | `true`, `false` | `true` | The button at the right end of a task in the list that opens its session. Off: “Open session” in the open task, the menu of a task and ⌃↵ still open it. |
+| `files-button` | `true`, `false` | `false` | A button on each task in the list and in the open task that opens the files it works on. It needs agterm 0.51.0. Off: the menu of a task and ⌃⇧↵ still open them. |
 
 ### GitHub and GitLab
 
@@ -140,9 +147,8 @@ When an agent opens a review in agterm, such as a draft or a diff, the page show
 
 | Setting | Takes | Built in | What it is for |
 |---|---|---|---|
-| `summaries` | `true`, `false` | `true` | The card starts with one or two sentences about the review or long command. Off: a text an agent wants to post can be approved only in the review itself, not on its card. |
-| `summary-agent` | `claude`, `codex`, `agy` | `claude` | This agent reads review text and long commands on its own account. Codex and Antigravity use their own default models. A failure leaves the card without a summary. |
-| `summary-model` | text | `sonnet` | The model for Claude summaries: sonnet, haiku, opus or the full name of a model. Empty: the model Claude Code itself is set to. |
+| `summaries` | `true`, `false` | `true` | Claude reads each review and each long command, and its card on the page starts with one or two sentences about it. Off: a text an agent wants to post can be approved only in the review itself, not on its card. |
+| `summary-model` | text | `sonnet` | The model that writes them: sonnet, haiku, opus or the full name of a model. Empty: the model Claude Code itself is set to. |
 
 ### Your scripts
 

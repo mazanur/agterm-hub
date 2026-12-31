@@ -600,7 +600,7 @@ func TestPhone_WhatNeedsTheUserHasRoomForItsWords(t *testing.T) {
 }
 
 func TestPhone_OffersNoSessionSinceThatOpensOnTheMac(t *testing.T) {
-	h := newHub(t)
+	h := newHub(t, filesButton)
 	h.work("S1", "one", "app")
 	c := h.claude("S1")
 	c.waitsOver(h.recordedScreen("whole_plan"), "ExitPlanMode")
@@ -608,7 +608,7 @@ func TestPhone_OffersNoSessionSinceThatOpensOnTheMac(t *testing.T) {
 	p := h.open(phone)
 	p.tapTask("one")
 	p.until("document.getElementById('about').textContent.includes('Answer in its session')")
-	assert.Zero(t, p.count(".jump, .answer-there"))
+	assert.Zero(t, p.count(".jump, .files, .answer-there"))
 	p.press("Control+Enter")
 	p.quiet()
 	assert.Empty(t, h.front.posts("/api/open-session"))

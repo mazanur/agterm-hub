@@ -60,3 +60,15 @@ func TestCommand(t *testing.T) {
 		assert.Equal(t, want, Command(line), line)
 	}
 }
+
+func TestLauncher_LeavesInteractiveFlagsOutOfQueue(t *testing.T) {
+	for line, want := range map[string]string{
+		"codex --no-daemon":                                      "codex",
+		"codex -m model --sandbox workspace-write":               "codex",
+		`env CODEX_HOME='/home/user/a b' '/bin/my codex' -c x=y`: `env CODEX_HOME='/home/user/a b' '/bin/my codex'`,
+		"/opt/bin/codex":                                         "/opt/bin/codex",
+		" ":                                                      "",
+	} {
+		assert.Equal(t, want, Launcher(line), line)
+	}
+}

@@ -1,4 +1,4 @@
-// Package hooks knows the running Claudes from what their hooks report. It hands them their mail and holds their
+// Package hooks knows the running agents from what their hooks report. It hands them their mail and holds their
 // questions for the page. It has both ends: Broker is in the server, and Run is the hook process that Claude Code starts.
 package hooks
 
@@ -57,6 +57,7 @@ type ack struct {
 
 // payload is the part of what Claude Code gives a hook that is used here.
 type payload struct {
+	Prompt       string          `json:"prompt"`
 	Event        string          `json:"hook_event_name"`
 	Conversation string          `json:"session_id"`
 	Log          string          `json:"transcript_path"`
@@ -133,6 +134,8 @@ func (e Event) change(in payload) change {
 	case Tool, ToolDone, Permission:
 		return runs
 	case Stop:
+		return ends
+	case codexPrompt:
 		return ends
 	case SessionStart:
 		if in.Source != compact {

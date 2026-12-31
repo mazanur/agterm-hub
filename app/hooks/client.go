@@ -54,7 +54,7 @@ type client struct {
 // wrong here may stop or change a turn. It does nothing for a headless Claude, which has the environment of the session
 // it was started from.
 func Run(ctx context.Context, socket string, stdin io.Reader, env Env, stdout, stderr io.Writer) int {
-	if env.Entrypoint != "cli" || env.Window == "" || env.Session == "" || env.PaneID == "" {
+	if env.Hook != codexPrompt && env.Entrypoint != "cli" || env.Window == "" || env.Session == "" || env.PaneID == "" {
 		return 0
 	}
 	at := float64(time.Now().UnixMicro()) / 1e6
@@ -73,6 +73,9 @@ func (c *client) run(ctx context.Context, stdin io.Reader, at float64) int {
 	if !ok || in.Conversation == "" {
 		return 0
 	}
+	if c.Hook == codexPrompt && !in.signal() {
+		return 0
+	}
 	if c.Hook == Tool && in.Tool != toolAsk {
 		c.approve(in)
 		// a subagent has the ids of its session and asks nothing on the page
@@ -87,6 +90,10 @@ func (c *client) run(ctx context.Context, stdin io.Reader, at float64) int {
 	}
 	if c.Hook == Permission && in.Tool == toolAsk {
 		return c.question(ctx, request)
+	}
+	if c.Hook == codexPrompt {
+		code, _ := c.ask(ctx, request, true)
+		return code
 	}
 	if c.Hook != Wait {
 		code, _ := c.ask(ctx, request, false)

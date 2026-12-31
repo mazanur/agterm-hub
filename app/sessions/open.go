@@ -21,10 +21,10 @@ type Opening struct {
 
 // Opened is the session a task got.
 type Opened struct {
-	Executor string // explicit executor for this session, empty for a regular task
-	Session  string
-	PaneID   string // of the pane with its Claude
-	Parent   string
+	Codex   string
+	Session string
+	PaneID  string // of the task agent
+	Parent  string
 }
 
 // Open starts the agents of a task in a session under that of its project, out of sight. It does not wait until they
@@ -53,7 +53,7 @@ func (s *Sessions) Open(ctx context.Context, o Opening) (Opened, error) {
 		w.drop(ctx, id)
 		return Opened{}, err
 	}
-	return Opened{Session: id, PaneID: pane, Parent: parent.ID, Executor: run.executor}, nil
+	return Opened{Session: id, PaneID: pane, Parent: parent.ID, Codex: run.executor}, nil
 }
 
 // agents are the commands that a session gets, and the folder they start in.
@@ -64,6 +64,9 @@ type agents struct {
 }
 
 func (s *Sessions) agents(ctx context.Context, own launchers, parent agterm.Session, o Opening) (agents, error) {
+	if o.How == nil && s.p.Settings().TaskExecutor == codexName || o.How != nil && o.How.Codex {
+		return s.codex(own.codex, o)
+	}
 	if o.How != nil {
 		// its log is with its account, so it cannot move to one with more room
 		res := agents{left: own.moded(o.How.Launcher) + " --resume " + quoted(o.How.Conversation), right: o.How.Peer, cwd: o.How.Cwd}
@@ -71,17 +74,10 @@ func (s *Sessions) agents(ctx context.Context, own launchers, parent agterm.Sess
 			// a worktree can be gone by then, and Claude finds the conversation from any folder
 			res.cwd = o.Project
 		}
-		if o.How.Executor != "" {
-			return res.delegate(own, o.How.Executor)
-		}
 		return res, nil
 	}
 	res := agents{left: own.moded(s.withRoom(ctx, own, own.fresh(parent)).Line), cwd: o.Project}
-	set := s.p.Settings()
-	if set.TaskExecutor != "" && set.TaskExecutor != claudeName {
-		return res.delegate(own, set.TaskExecutor)
-	}
-	if set.PeerAgent {
+	if s.p.Settings().PeerAgent {
 		res.right = own.peer(parent)
 	}
 	return res, nil
@@ -93,6 +89,9 @@ func (w site) start(ctx context.Context, id string, run agents) (string, error) 
 		return "", err
 	}
 	if _, err := w.Restart(ctx, agterm.Restart{Window: w.window, Session: id, Pane: agterm.Left, Command: run.left}); err != nil {
+		if run.executor != "" {
+			return "", fmt.Errorf("start Codex in the session: %w", err)
+		}
 		return "", fmt.Errorf("start Claude in the session: %w", err)
 	}
 	if run.right != "" {

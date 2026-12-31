@@ -25,7 +25,7 @@ func TestAgent_StartsWithNoToolsInAnEmptyFolder(t *testing.T) {
 		{judgeCodex, "{\"type\":\"thread.started\"}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"{\\\"a\\\":1}\"}}\n",
 			[]string{"exec", "--ephemeral", "read-only", "shell_tool", "apps", `web_search="disabled"`, "-m", "small", "the prompt"}, `{"b":2}`},
 		{judgeAgy, "{\"event\":\"init\"}\n{\"event\":\"result\",\"result\":{\"structured_output\":{\"a\":1}}}\n",
-			[]string{"--sandbox", "--settings", "--json-schema", "{}", "--model", "small"},
+			[]string{"--sandbox", "--settings", noTools, "--json-schema", "{}", "--model", "small"},
 			"{\"event\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"the prompt\\n\\nThe input as JSON:\\n{\\\"b\\\":2}\"}}\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -47,9 +47,6 @@ func TestAgent_StartsWithNoToolsInAnEmptyFolder(t *testing.T) {
 			assert.Equal(t, config.Account{Line: "my-" + tc.name + " --first", Folder: "/srv/own"}, ran.Model)
 			for _, one := range tc.has {
 				assert.Contains(t, ran.Args, one)
-			}
-			if tc.name == judgeAgy {
-				assert.Contains(t, ran.Args, `{"permissions":{"deny":["command(*)","read_file(*)","write_file(*)","read_url(*)","execute_url(*)","download_url(*)","mcp(*)"]}}`)
 			}
 			assert.Equal(t, tc.input, string(ran.Input))
 			assert.NoDirExists(t, ran.Dir)

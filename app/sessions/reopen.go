@@ -22,6 +22,13 @@ func (s *Sessions) Reopen(node agterm.Session, log string, task store.Task) (sto
 	if err != nil {
 		return store.Reopen{}, err
 	}
+	if task.Codex != "" {
+		if task.Conversation == "" || transcript.CodexThread(log) != task.Conversation || !isFile(log) {
+			return store.Reopen{}, errNoLog
+		}
+		return store.Reopen{Codex: true, Conversation: task.Conversation, Launcher: task.Codex,
+			Cwd: transcript.Top(cmp.Or(node.Cwd, task.Project), task.Project)}, nil
+	}
 	holds := func(l config.Account) bool { return inside(filepath.Join(l.Folder, "projects"), log) }
 	i := slices.IndexFunc(own.claude, holds)
 	if i < 0 || task.Conversation == "" || strings.TrimSuffix(filepath.Base(log), ".jsonl") != task.Conversation || !isFile(log) {
@@ -36,12 +43,7 @@ func (s *Sessions) Reopen(node agterm.Session, log string, task store.Task) (sto
 	if err != nil {
 		return store.Reopen{}, fmt.Errorf("find the folder of the conversation: %w", err)
 	}
-	// an executor is part of the task. It can have exited or changed its arguments.
-	var peer string
-	if task.Executor == "" {
-		peer = own.peer(node)
-	}
-	return store.Reopen{Conversation: task.Conversation, Launcher: run.Line, Peer: peer, Executor: task.Executor,
+	return store.Reopen{Conversation: task.Conversation, Launcher: run.Line, Peer: own.peer(node),
 		Cwd: transcript.Top(cmp.Or(cwd, node.Cwd, task.Project), task.Project)}, nil
 }
 

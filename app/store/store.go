@@ -23,8 +23,8 @@ var schema string
 var versions = []string{schema,
 	// what holds for all windows
 	"CREATE TABLE marks (name TEXT PRIMARY KEY)",
-	// remember an explicit executor even when its process has gone away before a pause
-	"ALTER TABLE tasks ADD COLUMN executor TEXT NOT NULL DEFAULT ''"}
+	// a pause or a later message needs the command that owns the thread
+	"ALTER TABLE tasks ADD COLUMN codex TEXT NOT NULL DEFAULT ''"}
 
 // lockWait is how long a statement waits for another process, which can only be a reader or a backup.
 const lockWait = 5 * time.Second

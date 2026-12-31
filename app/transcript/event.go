@@ -45,6 +45,9 @@ type part struct {
 
 // event reads a row. The second result is false for one that says nothing at all.
 func (m marks) event(r *row, off int64) (event, bool) {
+	if r.Type == "event_msg" && r.Payload != nil {
+		return r.Payload.event(float64(r.Timestamp), off)
+	}
 	p := m.prompt(r)
 	e := event{off: off, at: float64(r.Timestamp), starts: p.starts, claude: r.Type == rowAssistant,
 		ended: r.Type == rowSystem && r.Subtype == turnDuration}
@@ -173,6 +176,9 @@ func lastReply(events []event) string {
 				text = p.text
 			}
 		}
+	}
+	if len(events) > 0 && events[len(events)-1].ended && text != "" {
+		return text
 	}
 	return reply
 }

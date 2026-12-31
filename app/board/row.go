@@ -338,6 +338,9 @@ func (w *Window) startingRow(ctx context.Context, t store.Task, l *look, r *Row,
 		r.Line = "Claude asks whether to trust the folder " + t.Project
 	case startStuck:
 		r.Line, r.Again = "Its Claude has not started, look at its session", t.Source == ""
+		if t.Codex != "" {
+			r.Line = "Review the agterm-hub hook in Codex with /hooks. If you skipped it, restart the task after trusting it."
+		}
 	}
 	// a question from before a pause waits until its session is there
 	r.State, r.Dialog, r.Need = rowNeeds, left, 0

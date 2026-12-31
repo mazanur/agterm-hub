@@ -16,13 +16,13 @@ import (
 
 func TestClaude_AsksWithoutToolsOrSettingsOfTheUser(t *testing.T) {
 	runner := &mocks.RunnerMock{RunFunc: says(" fine \n")}
-	got, err := writer{runner: runner, texts: prompts()}.ask(t.Context(), *on(), ReviewText, map[string]string{"text": "a < b"}, 100)
+	got, err := claude{runner: runner, texts: prompts()}.ask(t.Context(), *on(), ReviewText, map[string]string{"text": "a < b"}, 100)
 	require.NoError(t, err)
 	assert.Equal(t, "fine", got)
 
 	require.Len(t, runner.RunCalls(), 1)
 	call := runner.RunCalls()[0]
-	assert.Equal(t, on().Account, call.Cmd.Model)
+	assert.Equal(t, on().Claude, call.Cmd.Model)
 	assert.Equal(t, callTime, call.Cmd.Limit)
 	assert.Empty(t, call.Cmd.Dir)
 	assert.Contains(t, call.Cmd.Args, "-p")
@@ -52,7 +52,7 @@ func TestClaude_WhatCannotBeReadIsAFailure(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			runner := &mocks.RunnerMock{RunFunc: func(context.Context, program.Command) ([]byte, error) { return []byte(tt.out), tt.err }}
-			_, err := writer{runner: runner, texts: prompts()}.ask(t.Context(), *on(), ReviewText, nil, 100)
+			_, err := claude{runner: runner, texts: prompts()}.ask(t.Context(), *on(), ReviewText, nil, 100)
 			assert.Error(t, err)
 		})
 	}
@@ -65,7 +65,7 @@ func TestClaude_WithoutAPromptNothingIsAsked(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			runner := &mocks.RunnerMock{RunFunc: says("x")}
-			_, err := writer{runner: runner, texts: &mocks.TextsMock{TextFunc: text}}.ask(t.Context(), *on(), ReviewText, nil, 100)
+			_, err := claude{runner: runner, texts: &mocks.TextsMock{TextFunc: text}}.ask(t.Context(), *on(), ReviewText, nil, 100)
 			require.Error(t, err)
 			assert.Empty(t, runner.RunCalls())
 		})
@@ -74,7 +74,7 @@ func TestClaude_WithoutAPromptNothingIsAsked(t *testing.T) {
 
 func TestClaude_WithoutACommandNothingIsAsked(t *testing.T) {
 	runner := &mocks.RunnerMock{RunFunc: says("x")}
-	_, err := writer{runner: runner, texts: prompts()}.ask(t.Context(), Settings{On: true}, ReviewText, nil, 100)
+	_, err := claude{runner: runner, texts: prompts()}.ask(t.Context(), Settings{On: true}, ReviewText, nil, 100)
 	require.Error(t, err)
 	assert.Empty(t, runner.RunCalls())
 }
@@ -83,43 +83,4 @@ func TestCutTo_CutsBetweenWords(t *testing.T) {
 	assert.Equal(t, "short", cutTo("short", 10))
 	assert.Equal(t, "one two\u2026", cutTo("one two three", 10))
 	assert.Equal(t, strings.Repeat("é", 10)+"\u2026", cutTo(strings.Repeat("é", 20), 10))
-}
-
-func TestWriter_UsesOnlyTheSelectedAgent(t *testing.T) {
-	for _, tc := range []struct{ agent, out string }{
-		{"agy", `{"event":"result","result":{"structured_output":{"summary":"  one  two  "}}}`},
-		{"codex", `{"type":"item.completed","item":{"type":"agent_message","text":"{\"summary\":\"one two\"}"}}`},
-	} {
-		t.Run(tc.agent, func(t *testing.T) {
-			r := &mocks.RunnerMock{RunFunc: func(_ context.Context, cmd program.Command) ([]byte, error) {
-				assert.Equal(t, "my-"+tc.agent, cmd.Model.Line)
-				assert.Empty(t, cmd.Model.Folder)
-				assert.Equal(t, callTime, cmd.Limit)
-				assert.Contains(t, string(cmd.Input), "private input")
-				assert.NotContains(t, strings.Join(cmd.Args, " "), "private input")
-				assert.NotContains(t, cmd.Args, "sonnet")
-				return []byte(tc.out), nil
-			}}
-			s := on()
-			s.Agent, s.Account.Line, s.Account.Folder = tc.agent, "my-"+tc.agent, ""
-			w := writer{runner: r, texts: prompts()}
-			got, err := w.ask(t.Context(), *s, CommandText, command{Command: "private input"}, 100)
-			require.NoError(t, err)
-			assert.Equal(t, "one two", got)
-			require.Len(t, r.RunCalls(), 1)
-			assert.NoDirExists(t, r.RunCalls()[0].Cmd.Dir)
-		})
-	}
-}
-
-func TestWriter_FailureDoesNotResendPrivateText(t *testing.T) {
-	for _, out := range []string{"not json", `{"result":{"structured_output":{"other":"private"}}}`, `{"result":{"structured_output":{"summary":"  "}}}`} {
-		r := &mocks.RunnerMock{RunFunc: func(context.Context, program.Command) ([]byte, error) { return []byte(out), nil }}
-		s := on()
-		s.Agent, s.Account.Line = "agy", "agy"
-		_, err := writer{runner: r, texts: prompts()}.ask(t.Context(), *s, ReviewText, nil, 100)
-		require.Error(t, err)
-		assert.NotContains(t, err.Error(), "private")
-		assert.Len(t, r.RunCalls(), 1)
-	}
 }

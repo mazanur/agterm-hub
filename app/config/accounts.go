@@ -6,15 +6,6 @@ import (
 	"strings"
 )
 
-// IsShell reports whether the first argument can interpret a shell command after -c.
-func IsShell(program string) bool {
-	switch filepath.Base(program) {
-	case "sh", "bash", "zsh", "dash", "ksh", "fish":
-		return true
-	}
-	return false
-}
-
 var assigned = regexp.MustCompile(`^[A-Za-z_]\w*=`)
 
 // envValues are the options of env that take the next word with them.
@@ -101,6 +92,7 @@ func isFolder(text string) bool {
 
 // shellWord is one word of a line as a shell reads it.
 type shellWord struct {
+	start  int
 	text   string // without its quotes
 	equals []sign // its equals signs outside of quotes
 }
@@ -132,6 +124,7 @@ func shellWords(line string) []shellWord {
 			continue
 		}
 		if !inWord {
+			word.start = i
 			inWord = true
 		}
 		switch {
@@ -160,4 +153,47 @@ func shellWords(line string) []shellWord {
 	}
 	end()
 	return res
+}
+
+// Foreground identifies a program by its executable or the script its interpreter runs.
+// A prompt, an option or a file passed to another program can also name an agent.
+func Foreground(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	head := filepath.Base(args[0])
+	if len(args) < 2 {
+		return head
+	}
+	switch head {
+	case "node", "nodejs":
+		if base := filepath.Base(args[1]); base == "codex" || base == "codex.js" {
+			return "codex"
+		}
+	case "sh", "bash", "zsh", "dash", "ksh", "fish":
+		if args[1] == "-c" {
+			if len(args) > 2 {
+				if words := Command(args[2]); len(words) > 0 {
+					return filepath.Base(words[0])
+				}
+			}
+			return ""
+		}
+		return filepath.Base(args[1])
+	}
+	return head
+}
+
+// Launcher keeps the environment and the program of a shell line. Flags for the
+// interactive terminal would make a separate queue command fail.
+func Launcher(line string) string {
+	args := Command(line)
+	if len(args) == 0 {
+		return ""
+	}
+	if len(args) == 1 {
+		return line
+	}
+	all := shellWords(line)
+	return strings.TrimSpace(line[:all[len(all)-len(args)+1].start])
 }

@@ -25,7 +25,7 @@ const (
 	startStuck // its Claude runs and takes no mail
 )
 
-// starting binds the conversation of a new session once its Claude listens.
+// starting binds a task to its agent. A Codex prompt can time out before this round, but queue can wake it again.
 func (w *Window) starting(ctx context.Context, t store.Task, l *look) (startState, error) {
 	lines, err := w.Store.Lines(ctx, w.id, t.ID)
 	if err != nil {
@@ -34,16 +34,18 @@ func (w *Window) starting(ctx context.Context, t store.Task, l *look) (startStat
 	reopen, again := store.ReopenOf(lines)
 	added := t.Source != "" && !again
 	s := l.sessions[t.Session]
-	if !w.claude(s) {
+	codex := t.Codex != ""
+	if !w.leading(s, t) {
 		return w.noClaude(ctx, t, s != nil, again, added)
 	}
-	conversation := stem(w.Hooks.Log(s.PaneID(left)))
-	if w.Hooks.Log(s.PaneID(left)) == "" {
+	path := w.Hooks.Log(s.PaneID(left))
+	conversation := stem(path)
+	if (transcript.CodexThread(path) != "") != codex {
 		conversation = ""
 	}
 	other := again && conversation != "" && conversation != reopen.Conversation
 	// an added one began with its own prompt, so no first message has to wait until its Claude listens
-	if conversation != "" && !other && (added || w.Hooks.Listens(s.PaneID(left))) {
+	if conversation != "" && !other && (codex || added || w.Hooks.Listens(s.PaneID(left))) {
 		b := store.Bound{Conversation: conversation, Pane: s.PaneID(left)}
 		if b.Companions, err = w.companions(ctx, t, b.Conversation, l); err != nil {
 			return startFailed, err
@@ -214,7 +216,7 @@ func (w *Window) kept(ctx context.Context, t store.Task, l *look) (why string, o
 	at, ok := w.live(t, l)
 	if !ok {
 		// nobody has said yet which conversation is in it
-		return keptOpen, w.claude(s) && w.Hooks.Log(s.PaneID(left)) == ""
+		return keptOpen, w.leading(s, t) && w.Hooks.Log(s.PaneID(left)) == ""
 	}
 	turn, err := w.turn(at.log, true)
 	if err != nil {

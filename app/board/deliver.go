@@ -87,8 +87,12 @@ func (w *Window) ready(ctx context.Context, m store.Message, l *look) (bool, err
 		}
 		return false, w.giveUp(ctx, m, errEnded)
 	}
-	if m.Kind != store.MailJob && w.now() > m.Created+startSeconds {
+	codex := transcript.CodexThread(w.Hooks.Log(m.Pane)) != ""
+	if (codex || m.Kind != store.MailJob) && w.now() > m.Created+startSeconds {
 		if why := w.obstacle(ctx, to, l); errors.Is(why, errNotListening) {
+			if codex {
+				why = store.RefusedError("Codex did not collect this message. Check the task hook in /hooks and the Codex command")
+			}
 			return false, w.giveUp(ctx, m, why)
 		}
 	}

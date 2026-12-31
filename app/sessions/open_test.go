@@ -3,6 +3,7 @@ package sessions
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 
@@ -11,7 +12,6 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
-	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -111,7 +111,6 @@ func TestSessions_OpenSaysThatNoCommandIsSet(t *testing.T) {
 
 func TestSessions_PausedTaskGoesOnAsItWas(t *testing.T) {
 	r := newRig(t)
-	r.set.TaskExecutor = "codex"
 	app, tree := r.repo(t, "app"), t.TempDir()
 	r.set.Claude, r.set.AccountFull, r.set.LimitsCommand = []string{"claude", "claude2=~/.claude2"}, 95, "limits"
 	r.app.AddSession(agtermtest.Session{Cwd: app})
@@ -134,56 +133,49 @@ func TestSite_SplitWithoutAShellIsAnError(t *testing.T) {
 	})
 }
 
-func TestSessions_ExecutorWorksBesideTheCoordinator(t *testing.T) {
-	for _, tc := range []struct {
-		agent string
-		want  []string
-	}{
-		{"codex", []string{"my-codex", "--profile", "local", executor}},
-		{"agy", []string{"my-agy", "--prompt-interactive", executor}},
-	} {
-		t.Run(tc.agent, func(t *testing.T) {
-			r := newRig(t)
-			r.set.Codex, r.set.Agy = "my-codex --profile local", "my-agy"
-			r.set.TaskExecutor, r.set.PeerAgent = tc.agent, true
-			app := r.repo(t, "app")
-			r.app.AddSession(agtermtest.Session{Cwd: app, Right: &agtermtest.Pane{Foreground: []string{"claude"}}})
-			commands := map[string][]string{}
-			r.onRun = func(_, pane, line string) { commands[pane] = config.Command(line) }
-			opened, err := r.Open(t.Context(), Opening{Place: r.at(), Project: app, Title: "Untrusted $(title)"})
-			require.NoError(t, err)
-			assert.Equal(t, []string{"claude", "--append-system-prompt", coordinator}, commands[agterm.Left])
-			assert.Equal(t, tc.want, commands[agterm.Right])
-			log := filepath.Join(r.p.Home, ".claude", "projects", "app", "abab-1.jsonl")
-			file(t, log, "{}\n")
-			assert.Equal(t, tc.agent, opened.Executor)
-			r.set.TaskExecutor = "claude"
-			task := store.Task{Conversation: "abab-1", Project: app, Executor: opened.Executor}
-			for _, right := range [][]string{nil, {"node", "/opt/bin/codex"}, {"sh"}} {
-				node := agterm.Session{Foreground: []string{"claude", "--append-system-prompt", "previous instructions"}, SplitForeground: right}
-				how, err := r.Reopen(node, log, task)
-				require.NoError(t, err)
-				assert.Equal(t, tc.agent, how.Executor)
-				assert.Empty(t, how.Peer)
-				assert.Equal(t, "claude", how.Launcher)
-				own, err := r.launchers()
-				require.NoError(t, err)
-				resumed, err := r.agents(t.Context(), own, node, Opening{Project: app, How: &how})
-				require.NoError(t, err)
-				assert.Equal(t, tc.agent, resumed.executor)
-				assert.Equal(t, tc.want, config.Command(resumed.right))
-				assert.Equal(t, []string{"claude", "--resume", "abab-1", "--append-system-prompt", coordinator}, config.Command(resumed.left))
-			}
-		})
-	}
+func TestSessions_CodexRunsAloneAndKeepsItsThread(t *testing.T) {
+	r := newRig(t)
+	r.p.Program = "/opt/a folder/agterm-hub"
+	app := r.repo(t, "app")
+	r.set.TaskExecutor, r.set.Codex, r.set.PermissionMode, r.set.PeerAgent = "codex", "codex --no-daemon", "auto", true
+	r.app.AddSession(agtermtest.Session{Cwd: app, Right: &agtermtest.Pane{Foreground: []string{"claude"}}})
+	o := Opening{Place: r.at(), Project: app, Title: "fix the parser"}
+	got, err := r.Open(t.Context(), o)
+	require.NoError(t, err)
+	assert.Equal(t, r.set.Codex, got.Codex)
+	s, _ := r.app.Session(got.Session)
+	assert.Nil(t, s.Right)
+	line := strings.Join(s.Left.Foreground, " ")
+	assert.True(t, strings.HasPrefix(line, "codex "))
+	assert.Equal(t, 1, strings.Count(line, "--no-daemon"))
+	assert.Contains(t, line, "hooks.UserPromptSubmit")
+	assert.NotContains(t, line, "--permission-mode")
+	assert.NotContains(t, line, o.Title)
+	const id = "00000000-1234-7000-8000-123456789abc"
+	path := filepath.Join(t.TempDir(), "rollout-date-"+id+".jsonl")
+	file(t, path, "")
+	task := store.Task{Project: app, Codex: got.Codex, Conversation: id}
+	r.set.Codex = "other"
+	how, err := r.Reopen(agterm.Session{Cwd: app}, path, task)
+	require.NoError(t, err)
+	r.set.TaskExecutor = "claude"
+	assert.Equal(t, "codex --no-daemon", how.Launcher)
+	o.How = &how
+	resumed, err := r.Open(t.Context(), o)
+	require.NoError(t, err)
+	s, _ = r.app.Session(resumed.Session)
+	assert.Nil(t, s.Right)
+	assert.Contains(t, strings.Join(s.Left.Foreground, " "), " resume "+id+" ")
+	task.Conversation = "other"
+	_, err = r.Reopen(agterm.Session{}, path, task)
+	require.ErrorIs(t, err, errNoLog)
 }
 
-func TestSessions_NoExecutorCommandDoesNotStartAClaudeInstead(t *testing.T) {
+func TestSessions_NoCodexDoesNotStartClaude(t *testing.T) {
 	r := newRig(t)
-	r.set.Codex, r.set.TaskExecutor = "", "codex"
 	app := r.repo(t, "app")
-	r.app.AddSession(agtermtest.Session{Cwd: app})
-	_, err := r.Open(t.Context(), Opening{Place: r.at(), Project: app, Title: "Fix"})
-	require.ErrorContains(t, err, "no command for codex")
-	assert.Empty(t, r.app.Requests("session.restart"))
+	r.set.TaskExecutor, r.set.Codex = "codex", " "
+	_, err := r.Open(t.Context(), Opening{Place: r.at(), Project: app})
+	require.ErrorContains(t, err, "no command for Codex")
+	assert.Empty(t, r.app.Requests("session.companion.new"))
 }

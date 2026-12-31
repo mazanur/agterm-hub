@@ -55,7 +55,7 @@ var texts = []Text{
 	{Name: "texts/tell.md", Group: textsBeside, About: "brings what the session of one task writes to that of another one"},
 	{Name: "texts/handed.md", Group: textsBeside, About: "a new task that the session of another one opened, since you asked for it there. Ends with `report.md`"},
 	{Name: "texts/typed-item.md", Group: textsForge, About: "goes with words you typed at an item. Ends with `report.md`"},
-	{Name: "texts/summary-review.md", Group: textsCard, About: "how the selected agent says what a review is about"},
+	{Name: "texts/summary-review.md", Group: textsCard, About: "how the Claude without tools says what a review is about"},
 	{Name: "texts/summary-command.md", Group: textsCard, About: "how it says what a command does that waits for your yes"},
 	{Name: "texts/judge-jev.yaml", Group: textsJudge, About: "the questions the service jev answers in place of an agent"},
 	{Name: "texts/parts/stage.md", Group: textsParts, About: "the command `stage`"},

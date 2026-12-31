@@ -21,9 +21,10 @@ const (
 
 // waiter is a hook process that waits to wake its idle Claude.
 type waiter struct {
-	at   float64
-	news chan struct{} // there can be mail for it, has room for one
-	over chan struct{} // closed when its place is taken
+	thread string // a Codex prompt belongs to just this conversation
+	at     float64
+	news   chan struct{} // there can be mail for it, has room for one
+	over   chan struct{} // closed when its place is taken
 }
 
 // parcel is the mail one hook shows.
@@ -74,10 +75,18 @@ func (b *Broker) enter(e Event) (*waiter, *pane) {
 	if p == nil || p.waiter != nil && before(e.At, p.waiter.at, b.now()) {
 		return nil, nil
 	}
+	thread := ""
+	if e.Hook == codexPrompt {
+		in, ok := read(e.Payload)
+		if !ok || p.Conversation != in.Conversation || p.Session != e.Session {
+			return nil, nil
+		}
+		thread = in.Conversation
+	}
 	if p.waiter != nil {
 		close(p.waiter.over)
 	}
-	p.waiter = &waiter{at: e.At, news: make(chan struct{}, 1), over: make(chan struct{})}
+	p.waiter = &waiter{thread: thread, at: e.At, news: make(chan struct{}, 1), over: make(chan struct{})}
 	return p.waiter, p
 }
 
@@ -133,7 +142,7 @@ func (b *Broker) offer(ctx context.Context, p *pane, w *waiter) (*parcel, error)
 func (b *Broker) idle(p *pane, w *waiter) (store.Address, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return store.Address{Session: p.Session, Pane: p.ID, Conversation: p.Conversation}, p.waiter == w && p.Busy == 0
+	return store.Address{Session: p.Session, Pane: p.ID, Conversation: p.Conversation}, p.waiter == w && p.Busy == 0 && (w.thread == "" || w.thread == p.Conversation)
 }
 
 // midTurn is the mail for a turn that runs. The hook of a tool call must not hold up its session, so while another hook

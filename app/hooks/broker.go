@@ -44,7 +44,8 @@ type Params struct {
 	Path   string                   // the file that keeps what is known over a restart of the server
 	Serves func(window string) bool // whether a window has a hub. It is asked for every event
 	Now    func() float64
-	After  func(m store.Message) // told of each message that a session got, may be nil
+	Signal func(by store.Caller) error // asks a live Codex to fetch mail, never gets the text
+	After  func(m store.Message)       // told of each message that a session got, may be nil
 }
 
 // Broker is all that is known of the running Claudes from their hooks, for every window.
@@ -120,6 +121,9 @@ func (b *Broker) handle(ctx context.Context, e Event) (reply Reply, settle func(
 	if !ok || e.PaneID == "" || e.Session == "" {
 		return Reply{}, nil
 	}
+	if e.Hook == codexPrompt && !in.signal() {
+		return Reply{}, nil
+	}
 	if e.At == 0 {
 		e.At = b.now()
 	}
@@ -129,6 +133,8 @@ func (b *Broker) handle(ctx context.Context, e Event) (reply Reply, settle func(
 		return Reply{}, nil
 	}
 	switch e.Hook {
+	case codexPrompt:
+		return b.codex(ctx, e)
 	case Wait:
 		return b.wait(ctx, e)
 	case Tool:

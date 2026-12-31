@@ -278,6 +278,10 @@ func TestPlaceFrom_TakesTheSessionFromAgterm(t *testing.T) {
 	assert.Equal(t, []string{"left", "cli", "/a", "/state"}, []string{p.slot, p.entrypoint, p.socket, p.state})
 	assert.True(t, strings.HasSuffix(p.config, "/.config/agterm-hub"), p.config)
 
+	env["CODEX_THREAD_ID"] = "T1"
+	p, err = placeFrom(func(name string) string { return env[name] })
+	require.NoError(t, err)
+	assert.Equal(t, "T1", p.caller.Conversation)
 	env = map[string]string{"AGT_WINDOW_ID": "W2", "AGT_SESSION_ID": "S2", "AGT_SOCKET": "/b", "AGTERM_WINDOW_ID": "W1"}
 	p, err = placeFrom(func(name string) string { return env[name] })
 	require.NoError(t, err)

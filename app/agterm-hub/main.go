@@ -107,7 +107,7 @@ func placeFrom(env func(string) string) (place, error) {
 		// agterm gives a session one name of each, and what a key or a hook of its own runs the other
 		socket: either("AGT_SOCKET", "AGTERM_SOCKET"),
 		caller: store.Caller{Window: either("AGT_WINDOW_ID", "AGTERM_WINDOW_ID"), Session: either("AGT_SESSION_ID", "AGTERM_SESSION_ID"),
-			Pane: env("AGTERM_PANE_ID"), Conversation: env("CLAUDE_CODE_SESSION_ID")}}
+			Pane: env("AGTERM_PANE_ID"), Conversation: either("CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID")}}
 	if p.config == "" {
 		p.config = filepath.Join(home, ".config", "agterm-hub")
 	}

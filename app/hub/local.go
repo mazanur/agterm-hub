@@ -3,6 +3,7 @@ package hub
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -21,6 +22,8 @@ import (
 	"github.com/umputun/agterm-hub/app/board"
 	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/forge"
+	"github.com/umputun/agterm-hub/app/forge/program"
+
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/summary"
@@ -67,9 +70,9 @@ func now() time.Time {
 
 // reported matches a command by which a session reports. history only reads, and what goes to another session says
 // nothing about its own task.
-func reported(program string) *regexp.Regexp {
+func reported(path string) *regexp.Regexp {
 	names := slices.DeleteFunc(board.Commands(false), func(name string) bool { return slices.Contains([]string{"history", "tell", "new"}, name) })
-	return regexp.MustCompile(regexp.QuoteMeta(filepath.Base(program)) + `['"]? (` + strings.Join(names, "|") + `)\b`)
+	return regexp.MustCompile(regexp.QuoteMeta(filepath.Base(path)) + `['"]? (` + strings.Join(names, "|") + `)\b`)
 }
 
 // agterms are the clients by socket. Each joins the reads of the tree that come at once, so there is one for a socket.
@@ -171,7 +174,7 @@ func (s *Server) pageSettings() web.Settings {
 	set := s.Config.Settings()
 	_, err := exec.LookPath("revmux")
 	return web.Settings{Gitea: set.GiteaHosts, Clock: set.AutopilotSeconds, Limits: set.LimitsCommand != "", Revmux: err == nil,
-		Setup: !s.ready(s.life)}
+		Terminal: set.TerminalButton, Files: set.FilesButton, Setup: !s.ready(s.life)}
 }
 
 func (p Params) forgeSettings() forge.Settings {
@@ -183,16 +186,7 @@ func (p Params) forgeSettings() forge.Settings {
 
 func (s *Server) summarySettings() summary.Settings {
 	set := s.Config.Settings()
-	res := summary.Settings{On: set.Summaries, Agent: set.SummaryAgent}
-	switch set.SummaryAgent {
-	case "claude":
-		res.Account, res.Model = s.first(), set.SummaryModel
-	case "codex":
-		res.Account.Line = set.Codex
-	case "agy":
-		res.Account.Line = set.Agy
-	}
-	return res
+	return summary.Settings{On: set.Summaries, Model: set.SummaryModel, Claude: s.first()}
 }
 
 // first is the account whose Claude does small work for the hub itself.
@@ -236,4 +230,25 @@ func (w *watched) look() {
 		return
 	}
 	w.changed()
+}
+
+// queue asks the thread already in its pane. Resuming it on a different daemon
+// would start a second writer with no access to that pane.
+func (s *Server) signalCodex(by store.Caller) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	t, err := s.store.Reports(ctx, by)
+	if err != nil {
+		return fmt.Errorf("look up the Codex task: %w", err)
+	}
+	line := config.Launcher(t.Codex)
+	if line == "" {
+		return errors.New("no command for Codex is set")
+	}
+	_, err = s.Run.Run(ctx, program.Command{Model: config.Account{Line: line},
+		Args: []string{"queue", "--thread", by.Conversation, "--message", transcript.CodexSignal}, Limit: 10 * time.Second})
+	if err != nil {
+		return fmt.Errorf("queue a task notification: %w", err)
+	}
+	return nil
 }

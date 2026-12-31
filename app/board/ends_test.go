@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -565,5 +566,41 @@ func TestWindow_OnlyATaskWhoseOwnSessionIsSnoozedIs(t *testing.T) {
 		b.aSession(task, func(s *agtermtest.Session) { s.SnoozeShowing = false })
 		b.logs[task.Pane] = filepath.Join(b.dir, "another.jsonl")
 		assert.Zero(t, b.aRow(task).Snoozed)
+	})
+}
+
+func TestWindow_ACodexTaskWaitsForTheRightThread(t *testing.T) {
+	inWindow(t, func(b *bench) {
+		b.aOpens("codex", "-c", "x=y")
+		open := b.sessions.OpenFunc
+		b.sessions.OpenFunc = func(ctx context.Context, o sessions.Opening) (sessions.Opened, error) {
+			s, err := open(ctx, o)
+			s.Codex = "codex"
+			return s, err
+		}
+		task := b.aGives("fix the parser")
+		b.runs(task.Session, "someone else")
+		b.round()
+		assert.Empty(t, b.aTask(task.ID).Conversation)
+		const id = "00000000-1234-7000-8000-123456789abc"
+		b.deaf[task.Pane] = true
+		b.runs(task.Session, "rollout-date-"+id)
+		b.round()
+		b.round()
+		got := b.aTask(task.ID)
+		require.Equal(t, id, got.Conversation)
+		require.NotEmpty(t, b.takes(got))
+		say := func(name string, args ...string) string {
+			return b.runCommand(Call{Name: name, Args: args, Caller: callerOf(got)})
+		}
+		assert.Equal(t, "ok", say("stage", "implementing", "reading the input"))
+		assert.Contains(t, say("need", "Which format?", "short", "long"), "is on the user's page")
+		assert.NotZero(t, b.aTask(task.ID).Need)
+		assert.Contains(t, say("finish", "done"), "refused:")
+		asked, err := b.Asks(b.ctx(), callerOf(got))
+		require.NoError(t, err)
+		assert.Equal(t, "ok", say("answered", strings.SplitN(asked, "\n", 2)[0]))
+		assert.Equal(t, "ok", say("finish", "done", "--good"))
+		assert.NotZero(t, b.aTask(task.ID).Result)
 	})
 }

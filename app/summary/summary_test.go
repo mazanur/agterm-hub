@@ -39,7 +39,7 @@ func running(t *testing.T, runner Runner, set *Settings) *Writer {
 }
 
 func on() *Settings {
-	return &Settings{On: true, Agent: "claude", Account: config.Account{Line: "claude", Folder: "/srv/own"}, Model: "sonnet"}
+	return &Settings{On: true, Claude: config.Account{Line: "claude", Folder: "/srv/own"}, Model: "sonnet"}
 }
 
 func TestWriter_AReviewIsSummedUpOnce(t *testing.T) {

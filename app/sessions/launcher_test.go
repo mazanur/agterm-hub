@@ -1,8 +1,6 @@
 package sessions
 
 import (
-	"os/exec"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -17,10 +15,9 @@ func TestProgram(t *testing.T) {
 		"": {nil, {"/bin/sh", "-c", ""}, {"/bin/sh", "-c", "env A=1"}},
 		"claude2": {{"claude2"}, {"/bin/sh", "/usr/local/bin/claude2", "--resume", "x"}, {"/bin/bash", "-c", "exec env A=1 '/opt/claude2' --x"},
 			{"/bin/sh", "-c", `A="a b" '/opt/a folder/claude2' --x`}},
-		"vim":   {{"/usr/bin/vim", "/home/user/claude"}},
-		"zsh":   {{"/bin/zsh"}},
-		"node":  {{"node", "claude"}},
-		"codex": {{"node", "/opt/bin/codex", "task"}, {"codex", "-c", "x=y"}},
+		"vim":  {{"/usr/bin/vim", "/home/user/claude"}},
+		"zsh":  {{"/bin/zsh"}},
+		"node": {{"node", "claude"}},
 	} {
 		for _, args := range all {
 			assert.Equal(t, want, program(args), "%v", args)
@@ -82,28 +79,5 @@ func TestLaunchers_StartThePanesOfASessionAfresh(t *testing.T) {
 func TestQuoted(t *testing.T) {
 	for text, want := range map[string]string{"plan": "plan", "claude-opus-5-6[1m]": "'claude-opus-5-6[1m]'", "a'b; c": `'a'\''b; c'`, "": "''"} {
 		assert.Equal(t, want, quoted(text))
-	}
-}
-
-func TestMailboxAddressesExpandInBothShells(t *testing.T) {
-	for _, shell := range []string{"zsh", "bash"} {
-		for side, text := range map[string]string{"right": coordinator, "left": executor} {
-			t.Run(shell+"/"+side, func(t *testing.T) {
-				_, tail, found := strings.Cut(text, "msg send --stdin --to ")
-				require.True(t, found)
-				word, _, _ := strings.Cut(tail, " ")
-				addr := strings.TrimSuffix(word, ".")
-				require.Regexp(t, `^"\$(AGTERM_SESSION_ID|\{AGTERM_SESSION_ID\}):(left|right)"$`, addr)
-				cmd := exec.CommandContext(t.Context(), "/bin/bash", "-fs")
-				if shell == "zsh" {
-					cmd = exec.CommandContext(t.Context(), "/bin/zsh", "-fs")
-				}
-				cmd.Stdin = strings.NewReader("printf %s " + addr + "\n")
-				cmd.Env = []string{"AGTERM_SESSION_ID=AB12-CD34", "HOME=" + t.TempDir()}
-				out, err := cmd.Output()
-				require.NoError(t, err)
-				assert.Equal(t, "AB12-CD34:"+side, string(out))
-			})
-		}
 	}
 }

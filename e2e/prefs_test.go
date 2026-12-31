@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/playwright-community/playwright-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -283,4 +284,19 @@ func TestServer_AScriptThatIsNotThePagesOwnDoesNotRun(t *testing.T) {
 	}`)
 	p.quiet()
 	assert.False(t, p.is("window.foreign"))
+}
+
+func TestPrefs_AssignDifferentAgentsToTasksAndSummaries(t *testing.T) {
+	h := newHub(t)
+	p := h.open()
+	p.settings("Agents")
+	_, err := p.Locator("#set-task-executor").SelectOption(playwright.SelectOptionValues{Values: &[]string{"codex"}})
+	require.NoError(t, err)
+	p.untilHere("executor saved", func() bool { return h.config.Settings().TaskExecutor == "codex" })
+	p.click(".prefs nav button >> text=Reviews")
+	_, err = p.Locator("#set-summary-agent").SelectOption(playwright.SelectOptionValues{Values: &[]string{"agy"}})
+	require.NoError(t, err)
+	p.untilHere("summary agent saved", func() bool { return h.config.Settings().SummaryAgent == "agy" })
+	assert.Equal(t, "codex", h.config.Settings().TaskExecutor)
+	assert.Equal(t, "opus", h.config.Settings().SupervisorModel)
 }

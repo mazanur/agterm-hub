@@ -38,10 +38,19 @@ How the hub starts the agents that do your tasks.
 | Setting | Takes | Built in | What it is for |
 |---|---|---|---|
 | `claude` | list | `claude` | What you type in a terminal to start Claude Code. List every command you use: the hub recognizes your Claude sessions by them. A new task takes the command its project’s session was started with, or the first one here. When a command of yours starts a second account, add the config folder of that account, as in claude2=~/.claude2, with quotes around a folder that has a space. |
-| `codex` | text | `codex` | What you type in a terminal to start Codex. The hub starts it beside Claude, see “Start the second agent too”, and as a judge for the lists of GitHub and GitLab when you pick it there. |
-| `agy` | text | `agy` | What you type in a terminal to start the Antigravity CLI. The hub uses it for the same two things as Codex. |
-| `peer-agent` | `true`, `false` | `false` | When your session of a project has a second agent in its right pane, such as Codex, a new task there gets one as well. Off: a new task has Claude alone. |
+| `codex` | text | `codex` | The command that starts Codex for tasks, summaries and the lists of GitHub and GitLab. |
+| `agy` | text | `agy` | The command that starts Antigravity for tasks, summaries and the lists of GitHub and GitLab. |
+| `task-executor` | `claude`, `codex`, `agy` | `claude` | For new tasks, Claude can do the work or coordinate Codex or Antigravity in the right pane. The two agents exchange messages through agterm. This takes the place of copying the second agent from the project. Claude still reports to the hub. |
+| `peer-agent` | `true`, `false` | `false` | When Claude does the work, copy the second agent from the project session into new tasks. Off: Claude works alone. |
 | `permission-mode` | `own`, `default`, `acceptEdits`, `plan`, `auto` | `own` | What Claude may do in a new task without asking you. “own” keeps the mode of your Claude Code settings. The others are the modes of Claude Code: “default” asks, “acceptEdits” edits files without asking, “plan” only makes a plan, “auto” lets Claude Code decide what is safe. |
+
+With `task-executor = codex` or `agy` the hub starts both programs, even for a project with no split.
+Claude receives the task through the usual hooks. The agents get instructions to exchange the assignment,
+questions and result through their pane mailboxes. The executor sees the work it is given and runs with its
+own permissions. A handoff grants no approvals. If either CLI cannot use `agtermctl msg`, check both panes.
+The handoff depends on the agents following the instructions. It does not replace Claude as the hub's
+source of progress, approvals or history. On resume, the coordinator keeps its conversation and the
+executor starts fresh.
 
 ### Supervisor
 
@@ -120,8 +129,9 @@ When an agent opens a review in agterm, such as a draft or a diff, the page show
 
 | Setting | Takes | Built in | What it is for |
 |---|---|---|---|
-| `summaries` | `true`, `false` | `true` | Claude reads each review and each long command, and its card on the page starts with one or two sentences about it. Off: a text an agent wants to post can be approved only in the review itself, not on its card. |
-| `summary-model` | text | `sonnet` | The model that writes them: sonnet, haiku, opus or the full name of a model. Empty: the model Claude Code itself is set to. |
+| `summaries` | `true`, `false` | `true` | The card starts with one or two sentences about the review or long command. Off: a text an agent wants to post can be approved only in the review itself, not on its card. |
+| `summary-agent` | `claude`, `codex`, `agy` | `claude` | This agent reads review text and long commands on its own account. Codex and Antigravity use their own default models. A failure leaves the card without a summary. |
+| `summary-model` | text | `sonnet` | The model for Claude summaries: sonnet, haiku, opus or the full name of a model. Empty: the model Claude Code itself is set to. |
 
 ### Your scripts
 

@@ -4,9 +4,8 @@ agterm-hub is a session in the terminal [agterm](https://github.com/umputun/agte
 takes care of the agents. You write what you want done, answer the questions that come up and read the result. The hub
 finds the project, starts Claude Code there in a session of its own, and shows how far each task is.
 
-The agent that leads a task is Claude Code today. Codex, Antigravity or a second Claude can work beside it, for example
-to argue about the plan and to check the result. The idea is not tied to Claude Code, and later other agents will be able
-to lead a task too.
+Claude Code coordinates each task and does the work by default. You can give the work to Codex or Antigravity
+in the right pane and pick a different agent for the short summaries on review and command cards.
 
 The hub works only with agterm, which does much of its work behind the scenes: [what it uses](#what-it-uses-of-agterm).
 
@@ -190,14 +189,16 @@ seconds, and one about an agent from its next start:
 
 ```ini
 claude = claude, claude-work=~/.claude-work
-peer-agent = true
+task-executor = codex
+summary-agent = agy
 autopilot-seconds = 20
 github-repos = owner/app, owner/site
 ```
 
 | What | Settings |
 |---|---|
-| Your agents: the commands that start them, several accounts of Claude, a second agent beside it, what Claude may do without asking | `claude`, `codex`, `agy`, `peer-agent`, `permission-mode` |
+| Your agents: the commands that start them, several accounts of Claude, a second agent beside it, what Claude may do without asking | `claude`, `codex`, `agy`, `task-executor`, `peer-agent`, `permission-mode` |
+| Who summarizes reviews and long commands | `summaries`, `summary-agent`, `summary-model` |
 | The supervisor: its command, its model and how long it thinks | `supervisor-command`, `supervisor-model`, `supervisor-effort` |
 | Where tasks can start | `project-folders`, `new-projects`, `skip-workspaces` |
 | How long autopilot waits, and when a result moves to Done | `autopilot-seconds`, `file-minutes` |
@@ -242,21 +243,21 @@ session of Claude Code is enough: the agent finds the setting, changes it and ch
 
 ## Good to know
 
-- **Cost.** The supervisor, each task and each chat run on your Claude subscription, and so do the summaries and the
-  judge of the lists. The supervisor adds little: in daily use it takes less than 3% of all tokens.
+- **Cost.** The supervisor, each task coordinator and each chat use Claude. An executor in the right pane also uses
+  its own account. Summaries and list judgments use the accounts you select for them.
 - **Approvals.** The agents ask before what your own rules and settings make them ask for, and you answer, or autopilot
   does where you switched it on. The hub allows two things by itself: a session runs the commands of `agterm-hub` that
   report to the page, and the supervisor reads and searches files, both without asking you.
 - **What leaves your Mac.** There is no service behind the hub that gets your data. Your agents send what they always
-  send. Beside them the hub starts Claude by itself for two things: to judge the threads of the lists, and to sum up
-  reviews and long commands. `judge = rules` and `summaries = false` switch these off. With `gh` and `glab` it checks that
+  send. The hub sends the threads of the lists to your judge. It sends reviews and long commands to your summary
+  agent. `judge = rules` and `summaries = false` switch these off. With `gh` and `glab` it checks that
   you are logged in, reads the title of a PR or an issue a task is about, and reads the lists once you have opened them.
   Once a day it asks GitHub for a new version of itself, which a [setting](docs/updates.md) switches off.
 - **Access.** The page is served on `127.0.0.1` only, with a secret in its address. A program that runs as you could
   read it, as it could read everything else of yours.
-- **Agents.** The hub hears of a task from hooks and logs of Claude Code, so only a Claude can lead one for now. The
-  hub starts Codex, Antigravity or a second Claude beside it and shows their dialogs. Any other agent, such as pi, you
-  can run in that pane yourself, and the hub leaves it alone.
+- **Agents.** The hub still needs Claude Code for its hooks and conversation history. With an explicit executor,
+  the two agents are instructed to exchange assignments and results through the agterm mailbox. Both must have
+  access to `agtermctl msg`. See [settings](docs/settings.md#agents) for what gets shared.
 - **Your data.** The tasks are in `~/Library/Application Support/agterm-hub`.
 
 ## Remove it

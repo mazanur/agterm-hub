@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 	"testing/synctest"
 
@@ -10,6 +11,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/config"
 	"github.com/umputun/agterm-hub/app/store"
 )
 
@@ -109,6 +111,7 @@ func TestSessions_OpenSaysThatNoCommandIsSet(t *testing.T) {
 
 func TestSessions_PausedTaskGoesOnAsItWas(t *testing.T) {
 	r := newRig(t)
+	r.set.TaskExecutor = "codex"
 	app, tree := r.repo(t, "app"), t.TempDir()
 	r.set.Claude, r.set.AccountFull, r.set.LimitsCommand = []string{"claude", "claude2=~/.claude2"}, 95, "limits"
 	r.app.AddSession(agtermtest.Session{Cwd: app})
@@ -129,4 +132,49 @@ func TestSite_SplitWithoutAShellIsAnError(t *testing.T) {
 		require.EqualError(t, w.startPeer(t.Context(), "S", "codex"), "the companion's split shell did not start")
 		assert.Empty(t, m.RestartCalls())
 	})
+}
+
+func TestSessions_ExecutorWorksBesideTheCoordinator(t *testing.T) {
+	for _, tc := range []struct {
+		agent string
+		want  []string
+	}{
+		{"codex", []string{"my-codex", "--profile", "local", executor}},
+		{"agy", []string{"my-agy", "--prompt-interactive", executor}},
+	} {
+		t.Run(tc.agent, func(t *testing.T) {
+			r := newRig(t)
+			r.set.Codex, r.set.Agy = "my-codex --profile local", "my-agy"
+			r.set.TaskExecutor, r.set.PeerAgent = tc.agent, true
+			app := r.repo(t, "app")
+			r.app.AddSession(agtermtest.Session{Cwd: app, Right: &agtermtest.Pane{Foreground: []string{"claude"}}})
+			commands := map[string][]string{}
+			r.onRun = func(_, pane, line string) { commands[pane] = config.Command(line) }
+			_, err := r.Open(t.Context(), Opening{Place: r.at(), Project: app, Title: "Untrusted $(title)"})
+			require.NoError(t, err)
+			assert.Equal(t, []string{"claude", "--append-system-prompt", coordinator}, commands[agterm.Left])
+			assert.Equal(t, tc.want, commands[agterm.Right])
+			log := filepath.Join(r.p.Home, ".claude", "projects", "app", "abab-1.jsonl")
+			file(t, log, "{}\n")
+			node := agterm.Session{Foreground: commands[agterm.Left], SplitForeground: commands[agterm.Right]}
+			r.set.TaskExecutor = "claude"
+			how, err := r.Reopen(node, log, store.Task{Conversation: "abab-1", Project: app})
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, config.Command(how.Peer))
+			assert.Equal(t, commands[agterm.Left], config.Command(how.Launcher))
+			node.SplitForeground = []string{"sh"}
+			_, err = r.Reopen(node, log, store.Task{Conversation: "abab-1", Project: app})
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestSessions_NoExecutorCommandDoesNotStartAClaudeInstead(t *testing.T) {
+	r := newRig(t)
+	r.set.Codex, r.set.TaskExecutor = "", "codex"
+	app := r.repo(t, "app")
+	r.app.AddSession(agtermtest.Session{Cwd: app})
+	_, err := r.Open(t.Context(), Opening{Place: r.at(), Project: app, Title: "Fix"})
+	require.ErrorContains(t, err, "no command for codex")
+	assert.Empty(t, r.app.Requests("session.restart"))
 }

@@ -38,7 +38,10 @@ func (s *Sessions) Open(ctx context.Context, o Opening) (Opened, error) {
 	if err != nil {
 		return Opened{}, err
 	}
-	run := s.agents(ctx, own, parent, o)
+	run, err := s.agents(ctx, own, parent, o)
+	if err != nil {
+		return Opened{}, err
+	}
 	id, err := w.NewCompanion(ctx, agterm.NewCompanion{Window: w.window, Parent: parent.ID, Cwd: run.cwd, Name: o.Title,
 		Tint: tint, TintOn: []string{"icon", "name"}})
 	if err != nil {
@@ -58,7 +61,7 @@ type agents struct {
 	cwd         string
 }
 
-func (s *Sessions) agents(ctx context.Context, own launchers, parent agterm.Session, o Opening) agents {
+func (s *Sessions) agents(ctx context.Context, own launchers, parent agterm.Session, o Opening) (agents, error) {
 	if o.How != nil {
 		// its log is with its account, so it cannot move to one with more room
 		res := agents{left: own.moded(o.How.Launcher) + " --resume " + quoted(o.How.Conversation), right: o.How.Peer, cwd: o.How.Cwd}
@@ -66,13 +69,17 @@ func (s *Sessions) agents(ctx context.Context, own launchers, parent agterm.Sess
 			// a worktree can be gone by then, and Claude finds the conversation from any folder
 			res.cwd = o.Project
 		}
-		return res
+		return res, nil
 	}
 	res := agents{left: own.moded(s.withRoom(ctx, own, own.fresh(parent)).Line), cwd: o.Project}
-	if s.p.Settings().PeerAgent {
+	set := s.p.Settings()
+	if set.TaskExecutor != "" && set.TaskExecutor != claudeName {
+		return res.delegate(own, set.TaskExecutor)
+	}
+	if set.PeerAgent {
 		res.right = own.peer(parent)
 	}
-	return res
+	return res, nil
 }
 
 // start runs the agents in a session that was just opened and gives the id of its left pane.

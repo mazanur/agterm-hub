@@ -91,7 +91,8 @@ what they asked for, and tell them the old and the new value.
   screen does, under “Prompts for the agents”. Those meant to be changed are `review-item.md` and `work-item.md` (what
   the button Review tells a task about GitHub and GitLab, such as a skill to run), `judge-github.md`, `judge-gitlab.md`
   and `decide.md`. The hub counts on the others: say so before you change one.
-- **What users ask for most**: a second Claude account (`claude`), Codex beside Claude in each task (`peer-agent`), the
+- **What users ask for most**: a second Claude account (`claude`), an executor in the right pane (`task-executor`),
+  an independent agent for previews (`summary-agent`), a second agent copied from the project (`peer-agent`), the
   repos of the GitHub list (`github-repos`, after `gh auth login`), a GitLab server (`gitlab-hosts`, after
   `glab auth login --hostname HOST`), projects with no open session (`project-folders`).
 - **Ask before `setup`, `setup remove`, `restart` and `stop`**, unless the user asked for that. `setup` without `--yes`

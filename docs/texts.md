@@ -108,7 +108,7 @@ the address from nowhere else.
 
 | Text | What it is for |
 |---|---|
-| `summary-review.md` | how the Claude without tools says what a review is about |
+| `summary-review.md` | how the selected agent says what a review is about |
 | `summary-command.md` | how it says what a command does that waits for your yes |
 
 These two are used as they are, with no placeholders. One without a word counts as none: the settings screen refuses it,

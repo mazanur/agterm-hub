@@ -183,7 +183,16 @@ func (p Params) forgeSettings() forge.Settings {
 
 func (s *Server) summarySettings() summary.Settings {
 	set := s.Config.Settings()
-	return summary.Settings{On: set.Summaries, Model: set.SummaryModel, Claude: s.first()}
+	res := summary.Settings{On: set.Summaries, Agent: set.SummaryAgent}
+	switch set.SummaryAgent {
+	case "claude":
+		res.Account, res.Model = s.first(), set.SummaryModel
+	case "codex":
+		res.Account.Line = set.Codex
+	case "agy":
+		res.Account.Line = set.Agy
+	}
+	return res
 }
 
 // first is the account whose Claude does small work for the hub itself.

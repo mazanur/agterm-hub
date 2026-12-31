@@ -36,7 +36,29 @@ func (s *Sessions) Reopen(node agterm.Session, log string, task store.Task) (sto
 	if err != nil {
 		return store.Reopen{}, fmt.Errorf("find the folder of the conversation: %w", err)
 	}
-	return store.Reopen{Conversation: task.Conversation, Launcher: run.Line, Peer: own.peer(node),
+	peer := own.peer(node)
+	// keep the roles the task started with, even if the default has changed. Rebuild both
+	// commands from known launchers only, never from arguments supplied by a process.
+	if slices.Contains(node.Program(agterm.Left), coordinator) {
+		if !slices.Contains(node.Program(agterm.Right), executor) {
+			return store.Reopen{}, refused("the executor is no longer in the right pane")
+		}
+		var who string
+		switch name := program(node.Program(agterm.Right)); {
+		case name == codexName || name != "" && name == nameOf(own.codex):
+			who = codexName
+		case name == agyName || name != "" && name == nameOf(own.agy):
+			who = agyName
+		default:
+			return store.Reopen{}, refused("the task executor command is no longer known")
+		}
+		pair, e := (agents{left: run.Line}).delegate(own, who)
+		if e != nil {
+			return store.Reopen{}, e
+		}
+		run.Line, peer = pair.left, pair.right
+	}
+	return store.Reopen{Conversation: task.Conversation, Launcher: run.Line, Peer: peer,
 		Cwd: transcript.Top(cmp.Or(cwd, node.Cwd, task.Project), task.Project)}, nil
 }
 

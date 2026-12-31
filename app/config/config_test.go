@@ -22,6 +22,8 @@ func TestLoad_NeedsNoFolderAndWritesNothing(t *testing.T) {
 	assert.Equal(t, []string{"claude"}, s.Claude)
 	assert.Equal(t, 10, s.AutopilotSeconds)
 	assert.True(t, s.Summaries)
+	assert.Equal(t, "claude", s.SummaryAgent)
+	assert.Equal(t, "claude", s.TaskExecutor)
 	assert.Equal(t, []string{}, s.GithubRepos)
 	assert.NoDirExists(t, dir)
 }
@@ -34,6 +36,8 @@ func TestLoad_RefusesWhatItCannotUse(t *testing.T) {
 		{"no switch", "summaries = perhaps", "is either true or false"},
 		{"a section", "[page]\nfile-minutes = 9", "take [page] out"},
 		{"a backtick", "user-name = a`b", "cannot have a backtick"},
+		{"unknown executor", "task-executor = other", "“Who does the work” is one of claude, codex, agy"},
+		{"unknown summary agent", "summary-agent = other", "“Who writes the summaries” is one of claude, codex, agy"},
 		{"no such choice", "judge = me", "“Judge for public repos” is one of claude, codex, agy, jev, rules"},
 		{"an open quote", "claude = claude, claude-work='~/x", `“Claude Code commands”: no shell can start "claude-work='~/x"`},
 		{"no program", "claude = FOO=1", "no shell can start"},

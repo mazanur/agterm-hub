@@ -1,7 +1,6 @@
 package forge
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -133,19 +132,4 @@ func filled(text string, values any) (string, error) {
 		return "", fmt.Errorf("fill a text for the judge: %w", err)
 	}
 	return out.String(), nil
-}
-
-// lastJSON is the last line of a stream of JSON that fn takes something from.
-func lastJSON[T any](out []byte, fn func(line T) json.RawMessage) json.RawMessage {
-	var res json.RawMessage
-	for line := range bytes.Lines(out) {
-		var event T
-		if json.Unmarshal(line, &event) != nil {
-			continue
-		}
-		if said := bytes.TrimSpace(fn(event)); len(said) > 0 && !bytes.Equal(said, []byte("null")) && json.Valid(said) {
-			res = said
-		}
-	}
-	return res
 }

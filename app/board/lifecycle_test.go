@@ -823,3 +823,27 @@ func TestWindow_PickedResultIsFiledWithItsSession(t *testing.T) {
 		assert.NotZero(t, cTask(b, task.ID).Archived)
 	})
 }
+
+func TestWindow_ManualResumeKeepsThePausedTaskFromStartingTwice(t *testing.T) {
+	t.Parallel()
+	for name, other := range map[string]bool{"same window": false, "shell in another window": true} {
+		t.Run(name, func(t *testing.T) {
+			inWindow(t, func(b *bench) {
+				task := codexTask(b)
+				b.works(task)
+				require.NoError(t, b.StopOne(b.ctx(), cStop(b, task.ID), pickPause))
+				s := agtermtest.Session{Name: "other", Workspace: "work", Cwd: b.project, Left: agtermtest.Pane{Foreground: []string{"codex", "resume", task.Conversation}}}
+				if other {
+					s.Window = b.app.AddWindow(agtermtest.Window{Name: "second"})
+					s.Left.Foreground = []string{"sh", "-c", "exec codex resume " + task.Conversation}
+				}
+				b.app.AddSession(s)
+				require.Empty(t, b.GoOn(b.ctx(), []int64{task.ID}))
+				b.round()
+				b.round()
+				assert.Empty(t, b.aTask(task.ID).Session)
+				assert.Contains(t, b.rowAt(task.ID).Line, "still open")
+			})
+		})
+	}
+}

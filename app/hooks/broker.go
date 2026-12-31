@@ -25,6 +25,7 @@ const (
 
 // Store is the record, where mail and the questions of the tasks wait.
 type Store interface {
+	Pending(ctx context.Context, id string) (bool, error)
 	Claim(ctx context.Context, to store.Address) (*store.Delivery, error)
 	// Waiting is the task of a conversation while a question of it waits, else store.ErrNotFound.
 	Waiting(ctx context.Context, by store.Caller) (store.Task, error)
@@ -63,6 +64,7 @@ type Broker struct {
 func New(p Params) *Broker {
 	b := &Broker{Params: p, panes: map[string]*pane{}}
 	b.load()
+	b.restoreWakes()
 	return b
 }
 

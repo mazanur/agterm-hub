@@ -10,6 +10,7 @@ import (
 	log "github.com/go-pkgz/lgr"
 
 	"github.com/umputun/agterm-hub/app/agterm"
+	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/words"
@@ -33,20 +34,21 @@ func (w *Window) starting(ctx context.Context, t store.Task, l *look) (startStat
 		return startFailed, fmt.Errorf("read the lines of task %d: %w", t.ID, err)
 	}
 	reopen, again := store.ReopenOf(lines)
-	added := t.Source != "" && !again
 	s := l.sessions[t.Session]
+	check := startCheck{session: s, again: again, added: t.Source != "" && !again}
 	codex := t.Codex != ""
 	if !w.leading(s, t) {
-		return w.noClaude(ctx, t, s != nil, again, added)
+		return w.noAgent(ctx, t, check)
 	}
 	path := w.Hooks.Log(s.PaneID(left))
 	conversation := stem(path)
-	if (transcript.CodexThread(path) != "") != codex || codex && !taskHook(s.Program(left)) {
+	if (transcript.CodexThread(path) != "") != codex || codex && !hooks.HasCodexHook(s.Program(left)) {
 		conversation = ""
 	}
-	other := again && conversation != "" && conversation != reopen.Conversation
+	check.conversation = conversation
+	check.other = again && conversation != "" && conversation != reopen.Conversation
 	// an ordinary prompt may come from /new. Only the launch hook or the saved resume id identifies this task.
-	if conversation != "" && !other && (added || w.mayBind(s.PaneID(left), conversation, codex, again)) {
+	if conversation != "" && !check.other && (check.added || w.mayBind(check, codex)) {
 		b := store.Bound{Conversation: conversation, Pane: s.PaneID(left)}
 		if b.Companions, err = w.companions(ctx, t, b.Conversation, l); err != nil {
 			return startFailed, err
@@ -56,10 +58,17 @@ func (w *Window) starting(ctx context.Context, t store.Task, l *look) (startStat
 		}
 		return startWaits, nil
 	}
-	return w.awaitStart(ctx, t, s, again, other)
+	return w.awaitStart(ctx, t, check)
 }
 
-func (w *Window) awaitStart(ctx context.Context, t store.Task, s *agterm.Session, again, other bool) (startState, error) {
+type startCheck struct {
+	session             *agterm.Session
+	conversation        string
+	again, other, added bool
+}
+
+func (w *Window) awaitStart(ctx context.Context, t store.Task, check startCheck) (startState, error) {
+	s, again, other := check.session, check.again, check.other
 	codex := t.Codex != ""
 	asks, err := w.Sessions.Trust(ctx, w.place(), t.Session)
 	if err != nil {
@@ -68,12 +77,12 @@ func (w *Window) awaitStart(ctx context.Context, t store.Task, s *agterm.Session
 	if asks {
 		return startAsks, nil
 	}
-	// from the first sight of its Claude, since its terminal can appear hours after the session
+	// from the first sight of its agent, since its terminal can appear hours after the session
 	if w.began[t.ID] == 0 {
 		w.began[t.ID] = w.now()
 	}
 	switch late := w.now() > w.began[t.ID]+startSeconds; {
-	case late && again && codex && (other || !taskHook(s.Program(left))):
+	case late && again && codex && (other || !hooks.HasCodexHook(s.Program(left))):
 		if err := w.Store.Unopened(ctx, t.ID, "The Codex session is no longer running this task"); err != nil {
 			return startFailed, fmt.Errorf("pause task %d again: %w", t.ID, err)
 		}
@@ -90,8 +99,9 @@ func (w *Window) awaitStart(ctx context.Context, t store.Task, s *agterm.Session
 	return startWaits, nil
 }
 
-// noClaude is for a session with no Claude in its left pane yet.
-func (w *Window) noClaude(ctx context.Context, t store.Task, there, again, added bool) (startState, error) {
+// noAgent waits for the left pane to report the task agent.
+func (w *Window) noAgent(ctx context.Context, t store.Task, check startCheck) (startState, error) {
+	there, again, added := check.session != nil, check.again, check.added
 	mail, err := w.Store.Undelivered(ctx, w.id)
 	if err != nil {
 		return startFailed, fmt.Errorf("read the waiting messages: %w", err)
@@ -107,14 +117,12 @@ func (w *Window) noClaude(ctx context.Context, t store.Task, there, again, added
 	// a session that a job opens while the display sleeps gets its shell only when the display wakes
 	case there && (added || w.now() < max(t.Created, t.Reported, sent)+startSeconds):
 		return startWaits, nil
-	case again && there && t.Codex != "":
-		err = w.Store.Unopened(ctx, t.ID, "The Codex session is no longer running this task")
 	case again && there:
 		err = w.notReopened(ctx, t)
 	case again:
 		err = w.Store.Unopened(ctx, t.ID, "Its session was closed before its agent started")
 	case there:
-		// a Claude started there later is about something else and must not get the message
+		// an agent started there later is about something else and must not get the message
 		err = w.Store.BindConversation(ctx, t.ID, store.Bound{Conversation: store.NeverStarted})
 	}
 	if err != nil {
@@ -167,6 +175,9 @@ func (w *Window) onlyAnswers(ctx context.Context, t store.Task, turn transcript.
 // unreported tells whether the task's turn ended without a word that it needs the user or is finished, and nobody was told
 // yet. What the supervisor was told, or said, while something still ran counts only as long as something runs.
 func (w *Window) unreported(ctx context.Context, t store.Task, turn transcript.Turn, lines []store.Entry, works bool) (bool, error) {
+	if turn.EmptyWake {
+		return false, nil
+	}
 	told := lastOf(lines, func(e store.Entry) bool {
 		return (e.Kind == store.KindTurn || e.Kind == store.KindContinued || e.Author == store.AuthorClaude) && (works || e.Reason != store.ReasonRuns)
 	})
@@ -226,6 +237,10 @@ const (
 func (w *Window) kept(ctx context.Context, t store.Task, l *look) (why string, ours bool) {
 	s := l.sessions[t.Session]
 	if t.Result == 0 || !t.Opened || s == nil || s.Parent != t.Parent || w.atWork[conversation{t.Session, t.Conversation}] {
+		return "", false
+	}
+	// a saved rollout cannot tell whether the user ran /new while the hub was down.
+	if t.Codex != "" && !w.Hooks.CodexSeen(t.Pane, t.Conversation) {
 		return "", false
 	}
 	w.hold(ctx, t.Session, l)
@@ -457,9 +472,10 @@ func (w *Window) alive(t store.Task, lines []store.Entry, l *look) bool {
 	return err == nil && turn.State != transcript.Stopped && store.Handed(lines).State != store.StateFailed
 }
 
-func (w *Window) mayBind(pane, conversation string, codex, again bool) bool {
+func (w *Window) mayBind(check startCheck, codex bool) bool {
+	pane := check.session.PaneID(left)
 	if codex {
-		return again || w.CodexStarted != nil && w.CodexStarted(pane, conversation)
+		return check.again || w.Hooks.CodexStarted(pane, check.conversation)
 	}
 	return w.Hooks.Listens(pane)
 }

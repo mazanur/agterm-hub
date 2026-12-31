@@ -38,6 +38,7 @@ import (
 
 // Agterm is what a window asks of its agterm.
 type Agterm interface {
+	Windows(ctx context.Context) ([]agterm.Window, error)
 	Tree(ctx context.Context, window string) (agterm.Tree, error)
 	WindowName(ctx context.Context, window string) (string, error)
 	SetStatus(ctx context.Context, s agterm.Status) error
@@ -67,7 +68,11 @@ type Logs interface {
 
 // Hooks is what the hooks of the sessions say, and the way a message gets to one. A pane is named by its id.
 type Hooks interface {
-	// Log is the transcript of the Claude in a pane, "" while none is known.
+	CodexStarted(pane, thread string) bool
+	CodexSeen(pane, thread string) bool
+	RetryCodex(pane, id string, turn transcript.Turn)
+	ForgetWake(pane, id string)
+	// Log is the transcript of the agent in a pane, "" while none is known.
 	Log(pane string) string
 	Listens(pane string) bool
 	Takes(pane string, turn transcript.Turn) bool
@@ -178,8 +183,6 @@ type Params struct {
 	Settings  func() config.Settings
 	Now       func() time.Time
 	Since     float64 // when the server began, which the waiting hooks come back to within seconds
-	// CodexStarted checks that the launch prompt came from this exact thread.
-	CodexStarted func(pane, thread string) bool
 	// FindLog is the transcript of a conversation, false when it is gone
 	FindLog func(conversation, codex string) (string, bool)
 	// ReadFacts reads what the logs of these conversations say of the work in the spans, false when none is there

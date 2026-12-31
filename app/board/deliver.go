@@ -179,8 +179,8 @@ func (w *Window) giveUpUnstarted(ctx context.Context, m store.Message, l *look) 
 // giveUp ends a message. A dropped question of the supervisor is answered by closeAsks, and a new supervisor is told anew.
 func (w *Window) giveUp(ctx context.Context, m store.Message, why error) error {
 	var err error
-	switch m.Kind {
-	case store.MailUser, store.MailForward, store.MailPilot, store.MailJob:
+	switch {
+	case m.Kind == store.MailUser, m.Kind == store.MailForward, m.Kind == store.MailPilot, m.Kind == store.MailJob && m.Task != nil:
 		err = w.Store.FailMessage(ctx, m.ID, why.Error())
 	default:
 		err = w.Store.DropMessage(ctx, m.ID)
@@ -188,6 +188,7 @@ func (w *Window) giveUp(ctx context.Context, m store.Message, why error) error {
 	if err != nil {
 		return fmt.Errorf("give up a message: %w", err)
 	}
+	w.Hooks.ForgetWake(m.Pane, m.ID)
 	return nil
 }
 
@@ -329,8 +330,7 @@ func (w *Window) answerFor(ctx context.Context, ask store.Entry, text string) er
 	return nil
 }
 
-// wakeCodex keeps mail from another session from undoing Esc. Only words the
-// user typed after the stop may start the next turn.
+// wakeCodex respects Esc until the user writes again or resumes the task.
 func (w *Window) wakeCodex(ctx context.Context, log string, m store.Message, typed bool) (bool, error) {
 	turn, err := w.turn(log, false)
 	if err != nil {
@@ -340,16 +340,20 @@ func (w *Window) wakeCodex(ctx context.Context, log string, m store.Message, typ
 	if turn.State == transcript.Stopped {
 		stop = max(stop, turn.Ended)
 	}
-	if stop > 0 {
-		at, err := w.Store.TypedAt(ctx, m)
-		if err != nil {
-			return false, fmt.Errorf("read when a text was typed: %w", err)
+	if stop > 0 && stop <= w.now() {
+		at := m.Created
+		if turn.State == transcript.Stopped {
+			at, err = w.Store.TypedAt(ctx, m)
+			if err != nil {
+				return false, fmt.Errorf("read when a text was typed: %w", err)
+			}
 		}
 		// retire an interrupted message now. The next round may see a different turn.
 		if at <= stop || turn.State == transcript.Stopped && !typed && m.Kind != store.MailJob {
 			return false, w.giveUp(ctx, m, store.RefusedError("The turn was interrupted before this message was delivered"))
 		}
 	}
+	w.Hooks.RetryCodex(m.Pane, m.ID, turn)
 	// only the prompt hook already in this turn may collect mail while it runs.
 	return turn.State != transcript.Running || w.Hooks.Listens(m.Pane), nil
 }

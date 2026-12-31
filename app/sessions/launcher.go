@@ -3,11 +3,11 @@ package sessions
 import (
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
+	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/transcript"
 )
 
@@ -47,6 +47,9 @@ func (l launchers) known(program string) (config.Account, bool) {
 	if i := slices.IndexFunc(l.claude, func(own config.Account) bool { return own.Name == program }); i >= 0 {
 		return l.claude[i], true
 	}
+	if i := slices.IndexFunc(l.claude, func(own config.Account) bool { return nameOf(own.Line) == program }); i >= 0 {
+		return l.claude[i], true
+	}
 	return l.claude[0], program == claudeName
 }
 
@@ -56,9 +59,19 @@ func (l launchers) isClaude(program string) bool {
 	return ok || program != "" && program == l.supervisor
 }
 
+// inPane prefers the exact script over a plain executable with the same name.
+func (l launchers) inPane(args []string) (config.Account, bool) {
+	for _, own := range l.claude {
+		if own.Runs(args) {
+			return own, true
+		}
+	}
+	return l.known(program(args))
+}
+
 // fresh is the Claude command of a session's left pane, the first one when it runs none.
 func (l launchers) fresh(node agterm.Session) config.Account {
-	own, _ := l.known(program(node.Program(agterm.Left)))
+	own, _ := l.inPane(node.Program(agterm.Left))
 	return own
 }
 
@@ -72,7 +85,7 @@ func (l launchers) peer(node agterm.Session) string {
 	case name == agyName || name == nameOf(l.agy):
 		return l.agy
 	default:
-		if own, ok := l.known(name); ok {
+		if own, ok := l.inPane(node.Program(agterm.Right)); ok {
 			return l.moded(own.Line)
 		}
 		return ""
@@ -121,13 +134,12 @@ func (s *Sessions) codex(line string, o Opening) (agents, error) {
 		return agents{}, refused("no command for Codex is set")
 	}
 	if config.Launcher(line) == "" {
-		return agents{}, refused("cannot identify the Codex program for queue. Use codex, an absolute path to codex or a standalone wrapper without flags")
+		return agents{}, refused("cannot identify the Codex program for queue. Use codex, an absolute path or node /path/codex.js. Package launchers such as npx are not supported")
 	}
 	if !slices.Contains(args, "--no-daemon") {
 		line += " --no-daemon"
 	}
-	cmd := quoted(s.p.Program) + " hook codex"
-	hook := `hooks.UserPromptSubmit=[{hooks=[{type="command",timeout=` + strconv.Itoa(transcript.CodexHookSeconds) + `,additionalContextLimit=16000,command=` + strconv.Quote(cmd) + `}]}]`
+	hook := hooks.CodexHook(quoted(s.p.Program))
 	line += " -c " + quoted(hook)
 	if id != "" {
 		line += " resume " + quoted(id)

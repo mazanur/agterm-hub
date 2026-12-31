@@ -93,7 +93,7 @@ func (c *client) run(ctx context.Context, stdin io.Reader, at float64) int {
 	if c.Hook == Permission && in.Tool == toolAsk {
 		return c.question(ctx, request)
 	}
-	if c.Hook == codexPrompt {
+	if c.Hook == codexPrompt && in.Prompt == transcript.CodexSignal {
 		return c.prompt(ctx, request)
 	}
 	if c.Hook != Wait {

@@ -33,6 +33,8 @@ type codexEvent struct {
 		Text string `json:"text"`
 	} `json:"content"`
 	Item struct {
+		Exit    *int     `json:"exit_code"`
+		Output  string   `json:"aggregated_output"`
 		Command []string `json:"command"`
 		Type    string   `json:"type"`
 		Content []struct {
@@ -70,13 +72,17 @@ func (c codexEvent) event(at float64, off int64, m marks) (event, bool) {
 			return event{}, false
 		}
 		for _, block := range c.Item.Content {
-			if block.Text != "" && block.Text != CodexSignal {
+			if block.Text == CodexSignal {
+				e.signal = true
+				continue
+			}
+			if block.Text != "" {
 				e.work = true
 				e.typed = &Text{At: at, Text: block.Text}
 				break
 			}
 		}
-		return e, e.typed != nil
+		return e, e.signal || e.typed != nil
 	default:
 		return event{}, false
 	}
@@ -89,13 +95,23 @@ const CodexHookSeconds = 45
 // CodexSignal starts a turn without exposing a message on the command line.
 const CodexSignal = "Read the pending task from the agterm-hub hook. If no message arrived, do nothing and say so."
 
+// CodexMail marks work delivered by the hook, which the fixed prompt alone cannot prove.
+const CodexMail = "agterm-hub task mail:"
+
 // CodexNotice labels hook context made entirely of notes, including a tell.
 const CodexNotice = "agterm-hub notices only:"
 
 // the prompt hook adds a developer message after task_started, before the reply.
 func (c codexEvent) context(at float64, off int64) (event, bool) {
-	if c.Type == "message" && c.Role == "developer" && len(c.Content) > 0 && strings.HasPrefix(c.Content[0].Text, CodexNotice+"\n") {
-		return event{at: at, off: off, noted: true, onlyFor: true}, true
+	if c.Type == "message" && c.Role == "developer" {
+		for _, block := range c.Content {
+			if strings.HasPrefix(block.Text, CodexNotice+"\n") {
+				return event{at: at, off: off, noted: true, onlyFor: true}, true
+			}
+			if strings.HasPrefix(block.Text, CodexMail+"\n") {
+				return event{at: at, off: off, work: true}, true
+			}
+		}
 	}
 	return event{}, false
 }

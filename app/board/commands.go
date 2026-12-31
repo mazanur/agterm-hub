@@ -14,6 +14,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/review"
 	"github.com/umputun/agterm-hub/app/store"
+	"github.com/umputun/agterm-hub/app/transcript"
 	"github.com/umputun/agterm-hub/app/words"
 )
 
@@ -622,6 +623,15 @@ func (w *Window) tellTask(ctx context.Context, c Call) (string, error) {
 	}
 	if _, ok := w.live(to, l); !ok {
 		return "", refuse("The session of task %d is not at work, so nothing was sent", id)
+	}
+	if to.Codex != "" {
+		turn, err := w.turn(w.Hooks.Log(to.Pane), false)
+		if err != nil {
+			return "", err
+		}
+		if turn.State == transcript.Stopped && turn.Ended <= w.now() {
+			return "", refuse("Task %d was interrupted, so nothing was sent", id)
+		}
 	}
 	m := store.Message{Task: &to.ID, Kind: store.MailTell, Session: to.Session, Pane: to.Pane, Conversation: to.Conversation,
 		Text: w.Words.Tell(words.From{Task: from.ID, Title: from.Title, Text: text})}

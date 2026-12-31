@@ -18,9 +18,9 @@ var (
 	// of a round, the task and the name of the run
 	taskFlag = regexp.MustCompile(`(?:^|\s)--task[= ]\s*(\S+)`)
 	runFlag  = regexp.MustCompile(`(?:^|\s)--run[= ]\s*(\S+)`)
-	// Claude Code writes a pr-link row only for GitHub. These print the address of what they made last, after its text
-	creates = regexp.MustCompile(`(?:^|[\s;&|(/])(?:tea\s+(?:pulls?|pr)|glab\s+mr)\s+create\b`)
-	made    = regexp.MustCompile(`https://[\w.-]+/[\w./-]+?/(?:pulls|merge_requests)/\d+\b`)
+	// Codex has no pr-link row. These commands print the address they made last.
+	creates = regexp.MustCompile(`(?:^|[\s;&|(/])(?:tea\s+(?:pulls?|pr)|glab\s+mr|gh\s+pr)\s+create\b`)
+	made    = regexp.MustCompile(`https://[\w.-]+/[\w./-]+?/(?:pulls?|merge_requests)/\d+\b`)
 	// what a review page prints once it was answered
 	reviewed = regexp.MustCompile(`(?m)^webrev: page ([0-9A-F-]{36})\b`)
 )

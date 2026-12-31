@@ -191,7 +191,7 @@ func TestRun_TheKeyStartsAServerThatOutlivesIt(t *testing.T) {
 		}
 	})
 	t.Setenv("CODEX_THREAD_ID", "")
-	session := app.AddSession(agtermtest.Session{Name: "app", Cwd: os.Getenv("HOME"), Selected: true, Left: agtermtest.Pane{Foreground: []string{"claude"}}})
+	session := app.AddSession(agtermtest.Session{Name: "app", Cwd: os.Getenv("HOME"), Selected: true})
 	node, _ := app.Session(session)
 	t.Setenv("AGT_SOCKET", app.Socket())
 	t.Setenv("AGT_WINDOW_ID", app.Window())
@@ -300,7 +300,7 @@ func TestLoginPath_AsksTheShellOfTheUser(t *testing.T) {
 	assert.Equal(t, "/a:/b:/c", joined("/a:/b", "/b::/c:/a"))
 	assert.Equal(t, "/c", joined("", "/c"))
 	assert.Equal(t, []string{"HOME=/h", "AGTERM_HUB_STATE=/s"},
-		ofNoSession([]string{"HOME=/h", "AGTERM_SOCKET=/a", "AGT_WINDOW_ID=W", "AGTERM_HUB_STATE=/s", "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=C"}))
+		ofNoSession([]string{"HOME=/h", "AGTERM_SOCKET=/a", "AGT_WINDOW_ID=W", "AGTERM_HUB_STATE=/s", "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=C", "CODEX_HOME=/tmp/home", "CODEX_THREAD_ID=T"}))
 }
 
 func TestRun_AReportWaitsForTheNextServer(t *testing.T) {

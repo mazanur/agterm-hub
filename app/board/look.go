@@ -13,6 +13,7 @@ import (
 
 	"github.com/umputun/agterm-hub/app/agterm"
 	"github.com/umputun/agterm-hub/app/config"
+	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/store"
 	"github.com/umputun/agterm-hub/app/transcript"
@@ -94,13 +95,13 @@ func (w *Window) agent(s *agterm.Session, slot string) screen.Agent {
 	accounts := set.Accounts("")
 	claudes := append(make([]string, 0, len(accounts)+2), "claude", command(set.SupervisorCommand))
 	for _, own := range accounts {
-		claudes = append(claudes, own.Name)
+		claudes = append(claudes, command(own.Line))
 	}
 	base := config.Foreground(args)
 	switch {
 	case base == "":
 		return ""
-	case base == "codex" || base == command(set.Codex) || taskHook(args):
+	case base == "codex" || base == command(set.Codex) || hooks.HasCodexHook(args):
 		return screen.Codex
 	case base == "agy" || base == command(set.Agy):
 		return screen.Agy
@@ -131,17 +132,6 @@ func (w *Window) claude(s *agterm.Session) bool {
 	return w.agent(s, left) == screen.Claude
 }
 
-// taskHook distinguishes a launcher of a task, even after a settings change,
-// from a fresh Codex that inherited the pane but has no hub hook.
-func taskHook(args []string) bool {
-	for i, arg := range args {
-		if i > 0 && args[i-1] == "-c" && strings.HasPrefix(arg, "hooks.UserPromptSubmit=") && strings.Contains(arg, " hook codex") {
-			return true
-		}
-	}
-	return false
-}
-
 func (w *Window) leading(s *agterm.Session, t store.Task) bool {
 	if t.Codex != "" {
 		return s != nil && s.PaneID(left) == t.Pane && (w.agent(s, left) == screen.Codex || config.Foreground(s.Program(left)) == command(t.Codex))
@@ -156,7 +146,7 @@ func (w *Window) executor(s *agterm.Session) bool {
 	}
 	path := w.Hooks.Log(s.PaneID(left))
 	if transcript.CodexThread(path) != "" {
-		return taskHook(s.Program(left))
+		return hooks.HasCodexHook(s.Program(left))
 	}
 	return w.claude(s)
 }
@@ -223,7 +213,7 @@ func (w *Window) left(t store.Task, l *look) bool {
 		return true
 	}
 	log := w.Hooks.Log(s.PaneID(left))
-	if transcript.CodexThread(log) != "" && len(s.Program(left)) != 0 && !taskHook(s.Program(left)) {
+	if transcript.CodexThread(log) != "" && len(s.Program(left)) != 0 && !hooks.HasCodexHook(s.Program(left)) {
 		return true
 	}
 	return log != "" && stem(log) != t.Conversation && w.executor(s)

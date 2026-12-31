@@ -23,6 +23,12 @@ import (
 //			AskedFunc: func(conversation string) *transcript.Asked {
 //				panic("mock out the Asked method")
 //			},
+//			CodexSeenFunc: func(pane string, thread string) bool {
+//				panic("mock out the CodexSeen method")
+//			},
+//			CodexStartedFunc: func(pane string, thread string) bool {
+//				panic("mock out the CodexStarted method")
+//			},
 //			CommandsFunc: func(conversation string) []screen.Command {
 //				panic("mock out the Commands method")
 //			},
@@ -35,6 +41,9 @@ import (
 //			DropFunc: func(id string)  {
 //				panic("mock out the Drop method")
 //			},
+//			ForgetWakeFunc: func(pane string, id string)  {
+//				panic("mock out the ForgetWake method")
+//			},
 //			HeldFunc: func(conversation string) (hooks.Held, bool) {
 //				panic("mock out the Held method")
 //			},
@@ -43,6 +52,9 @@ import (
 //			},
 //			LogFunc: func(pane string) string {
 //				panic("mock out the Log method")
+//			},
+//			RetryCodexFunc: func(pane string, id string, turn transcript.Turn)  {
+//				panic("mock out the RetryCodex method")
 //			},
 //			StatusFunc: func(session string) string {
 //				panic("mock out the Status method")
@@ -63,6 +75,12 @@ type HooksMock struct {
 	// AskedFunc mocks the Asked method.
 	AskedFunc func(conversation string) *transcript.Asked
 
+	// CodexSeenFunc mocks the CodexSeen method.
+	CodexSeenFunc func(pane string, thread string) bool
+
+	// CodexStartedFunc mocks the CodexStarted method.
+	CodexStartedFunc func(pane string, thread string) bool
+
 	// CommandsFunc mocks the Commands method.
 	CommandsFunc func(conversation string) []screen.Command
 
@@ -75,6 +93,9 @@ type HooksMock struct {
 	// DropFunc mocks the Drop method.
 	DropFunc func(id string)
 
+	// ForgetWakeFunc mocks the ForgetWake method.
+	ForgetWakeFunc func(pane string, id string)
+
 	// HeldFunc mocks the Held method.
 	HeldFunc func(conversation string) (hooks.Held, bool)
 
@@ -83,6 +104,9 @@ type HooksMock struct {
 
 	// LogFunc mocks the Log method.
 	LogFunc func(pane string) string
+
+	// RetryCodexFunc mocks the RetryCodex method.
+	RetryCodexFunc func(pane string, id string, turn transcript.Turn)
 
 	// StatusFunc mocks the Status method.
 	StatusFunc func(session string) string
@@ -103,6 +127,20 @@ type HooksMock struct {
 		Asked []struct {
 			// Conversation is the conversation argument value.
 			Conversation string
+		}
+		// CodexSeen holds details about calls to the CodexSeen method.
+		CodexSeen []struct {
+			// Pane is the pane argument value.
+			Pane string
+			// Thread is the thread argument value.
+			Thread string
+		}
+		// CodexStarted holds details about calls to the CodexStarted method.
+		CodexStarted []struct {
+			// Pane is the pane argument value.
+			Pane string
+			// Thread is the thread argument value.
+			Thread string
 		}
 		// Commands holds details about calls to the Commands method.
 		Commands []struct {
@@ -130,6 +168,13 @@ type HooksMock struct {
 			// ID is the id argument value.
 			ID string
 		}
+		// ForgetWake holds details about calls to the ForgetWake method.
+		ForgetWake []struct {
+			// Pane is the pane argument value.
+			Pane string
+			// ID is the id argument value.
+			ID string
+		}
 		// Held holds details about calls to the Held method.
 		Held []struct {
 			// Conversation is the conversation argument value.
@@ -145,6 +190,15 @@ type HooksMock struct {
 			// Pane is the pane argument value.
 			Pane string
 		}
+		// RetryCodex holds details about calls to the RetryCodex method.
+		RetryCodex []struct {
+			// Pane is the pane argument value.
+			Pane string
+			// ID is the id argument value.
+			ID string
+			// Turn is the turn argument value.
+			Turn transcript.Turn
+		}
 		// Status holds details about calls to the Status method.
 		Status []struct {
 			// Session is the session argument value.
@@ -158,17 +212,21 @@ type HooksMock struct {
 			Turn transcript.Turn
 		}
 	}
-	lockAnswer   sync.RWMutex
-	lockAsked    sync.RWMutex
-	lockCommands sync.RWMutex
-	lockCutOff   sync.RWMutex
-	lockDeliver  sync.RWMutex
-	lockDrop     sync.RWMutex
-	lockHeld     sync.RWMutex
-	lockListens  sync.RWMutex
-	lockLog      sync.RWMutex
-	lockStatus   sync.RWMutex
-	lockTakes    sync.RWMutex
+	lockAnswer       sync.RWMutex
+	lockAsked        sync.RWMutex
+	lockCodexSeen    sync.RWMutex
+	lockCodexStarted sync.RWMutex
+	lockCommands     sync.RWMutex
+	lockCutOff       sync.RWMutex
+	lockDeliver      sync.RWMutex
+	lockDrop         sync.RWMutex
+	lockForgetWake   sync.RWMutex
+	lockHeld         sync.RWMutex
+	lockListens      sync.RWMutex
+	lockLog          sync.RWMutex
+	lockRetryCodex   sync.RWMutex
+	lockStatus       sync.RWMutex
+	lockTakes        sync.RWMutex
 }
 
 // Answer calls AnswerFunc.
@@ -236,6 +294,78 @@ func (mock *HooksMock) AskedCalls() []struct {
 	mock.lockAsked.RLock()
 	calls = mock.calls.Asked
 	mock.lockAsked.RUnlock()
+	return calls
+}
+
+// CodexSeen calls CodexSeenFunc.
+func (mock *HooksMock) CodexSeen(pane string, thread string) bool {
+	if mock.CodexSeenFunc == nil {
+		panic("HooksMock.CodexSeenFunc: method is nil but Hooks.CodexSeen was just called")
+	}
+	callInfo := struct {
+		Pane   string
+		Thread string
+	}{
+		Pane:   pane,
+		Thread: thread,
+	}
+	mock.lockCodexSeen.Lock()
+	mock.calls.CodexSeen = append(mock.calls.CodexSeen, callInfo)
+	mock.lockCodexSeen.Unlock()
+	return mock.CodexSeenFunc(pane, thread)
+}
+
+// CodexSeenCalls gets all the calls that were made to CodexSeen.
+// Check the length with:
+//
+//	len(mockedHooks.CodexSeenCalls())
+func (mock *HooksMock) CodexSeenCalls() []struct {
+	Pane   string
+	Thread string
+} {
+	var calls []struct {
+		Pane   string
+		Thread string
+	}
+	mock.lockCodexSeen.RLock()
+	calls = mock.calls.CodexSeen
+	mock.lockCodexSeen.RUnlock()
+	return calls
+}
+
+// CodexStarted calls CodexStartedFunc.
+func (mock *HooksMock) CodexStarted(pane string, thread string) bool {
+	if mock.CodexStartedFunc == nil {
+		panic("HooksMock.CodexStartedFunc: method is nil but Hooks.CodexStarted was just called")
+	}
+	callInfo := struct {
+		Pane   string
+		Thread string
+	}{
+		Pane:   pane,
+		Thread: thread,
+	}
+	mock.lockCodexStarted.Lock()
+	mock.calls.CodexStarted = append(mock.calls.CodexStarted, callInfo)
+	mock.lockCodexStarted.Unlock()
+	return mock.CodexStartedFunc(pane, thread)
+}
+
+// CodexStartedCalls gets all the calls that were made to CodexStarted.
+// Check the length with:
+//
+//	len(mockedHooks.CodexStartedCalls())
+func (mock *HooksMock) CodexStartedCalls() []struct {
+	Pane   string
+	Thread string
+} {
+	var calls []struct {
+		Pane   string
+		Thread string
+	}
+	mock.lockCodexStarted.RLock()
+	calls = mock.calls.CodexStarted
+	mock.lockCodexStarted.RUnlock()
 	return calls
 }
 
@@ -379,6 +509,42 @@ func (mock *HooksMock) DropCalls() []struct {
 	return calls
 }
 
+// ForgetWake calls ForgetWakeFunc.
+func (mock *HooksMock) ForgetWake(pane string, id string) {
+	if mock.ForgetWakeFunc == nil {
+		panic("HooksMock.ForgetWakeFunc: method is nil but Hooks.ForgetWake was just called")
+	}
+	callInfo := struct {
+		Pane string
+		ID   string
+	}{
+		Pane: pane,
+		ID:   id,
+	}
+	mock.lockForgetWake.Lock()
+	mock.calls.ForgetWake = append(mock.calls.ForgetWake, callInfo)
+	mock.lockForgetWake.Unlock()
+	mock.ForgetWakeFunc(pane, id)
+}
+
+// ForgetWakeCalls gets all the calls that were made to ForgetWake.
+// Check the length with:
+//
+//	len(mockedHooks.ForgetWakeCalls())
+func (mock *HooksMock) ForgetWakeCalls() []struct {
+	Pane string
+	ID   string
+} {
+	var calls []struct {
+		Pane string
+		ID   string
+	}
+	mock.lockForgetWake.RLock()
+	calls = mock.calls.ForgetWake
+	mock.lockForgetWake.RUnlock()
+	return calls
+}
+
 // Held calls HeldFunc.
 func (mock *HooksMock) Held(conversation string) (hooks.Held, bool) {
 	if mock.HeldFunc == nil {
@@ -472,6 +638,46 @@ func (mock *HooksMock) LogCalls() []struct {
 	mock.lockLog.RLock()
 	calls = mock.calls.Log
 	mock.lockLog.RUnlock()
+	return calls
+}
+
+// RetryCodex calls RetryCodexFunc.
+func (mock *HooksMock) RetryCodex(pane string, id string, turn transcript.Turn) {
+	if mock.RetryCodexFunc == nil {
+		panic("HooksMock.RetryCodexFunc: method is nil but Hooks.RetryCodex was just called")
+	}
+	callInfo := struct {
+		Pane string
+		ID   string
+		Turn transcript.Turn
+	}{
+		Pane: pane,
+		ID:   id,
+		Turn: turn,
+	}
+	mock.lockRetryCodex.Lock()
+	mock.calls.RetryCodex = append(mock.calls.RetryCodex, callInfo)
+	mock.lockRetryCodex.Unlock()
+	mock.RetryCodexFunc(pane, id, turn)
+}
+
+// RetryCodexCalls gets all the calls that were made to RetryCodex.
+// Check the length with:
+//
+//	len(mockedHooks.RetryCodexCalls())
+func (mock *HooksMock) RetryCodexCalls() []struct {
+	Pane string
+	ID   string
+	Turn transcript.Turn
+} {
+	var calls []struct {
+		Pane string
+		ID   string
+		Turn transcript.Turn
+	}
+	mock.lockRetryCodex.RLock()
+	calls = mock.calls.RetryCodex
+	mock.lockRetryCodex.RUnlock()
 	return calls
 }
 

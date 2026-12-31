@@ -88,3 +88,29 @@ func TestReader_CodexStopBeforeTheTail(t *testing.T) {
 	require.NoError(t, err)
 	assert.InDelta(t, 2.0, turn.LastStop, 0.01)
 }
+
+func TestReader_CodexSignalNeedsMailToReplaceAReply(t *testing.T) {
+	const before = `{"type":"event_msg","timestamp":1,"payload":{"type":"task_started"}}
+{"type":"event_msg","timestamp":2,"payload":{"type":"task_complete","last_agent_message":"the answer"}}
+{"type":"event_msg","timestamp":3,"payload":{"type":"task_started"}}
+{"type":"event_msg","timestamp":4,"payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"text":"` + CodexSignal + `"}]}}}
+`
+	const mail = `{"type":"response_item","timestamp":5,"payload":{"type":"message","role":"developer","content":[{"text":"` + CodexMail + `\ndo more"}]}}
+`
+	const after = `{"type":"event_msg","timestamp":6,"payload":{"type":"task_complete","last_agent_message":"later"}}
+`
+	for _, tc := range []struct {
+		extra, want string
+		empty       bool
+	}{{"", "the answer", true}, {mail, "later", false}} {
+		path := t.TempDir() + "/rollout-date-00000000-1234-7000-8000-123456789abc.jsonl"
+		require.NoError(t, os.WriteFile(path, []byte(before+tc.extra+after), 0o600))
+		got, err := New(Labels{}, nil).Turn(path, Look{})
+		require.NoError(t, err)
+		assert.Equal(t, tc.empty, got.EmptyWake)
+		assert.Equal(t, tc.want, got.Reply)
+		assert.Empty(t, got.Typed)
+		assert.InDelta(t, 3., got.Started, 0.001)
+		assert.InDelta(t, 6., got.Ended, 0.001)
+	}
+}

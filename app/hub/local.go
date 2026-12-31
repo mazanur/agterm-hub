@@ -161,11 +161,10 @@ func (s *Server) drafted() ([]int64, error) {
 
 // folders are the config folders with conversation logs.
 func folders(set config.Settings, home, codex string) []string {
+	res := []string{filepath.Join(home, ".codex")}
 	if dir := config.CodexHome(codex, home); dir != "" {
-		return []string{dir}
-	}
-	res := []string{cmp.Or(os.Getenv("CODEX_HOME"), filepath.Join(home, ".codex"))}
-	if dir := config.CodexHome(set.Codex, home); dir != "" && dir != res[0] {
+		res[0] = dir
+	} else if dir := config.CodexHome(set.Codex, home); dir != "" && dir != res[0] {
 		res = append(res, dir)
 	}
 	for _, a := range set.Accounts(home) {
@@ -238,10 +237,11 @@ func (w *watched) look() {
 	w.changed()
 }
 
-// queue asks the thread already in its pane. Resuming it on a different daemon
-// would start a second writer with no access to that pane.
+const queueLimit = 10 * time.Second
+
+// signalCodex queues a fixed prompt for the existing thread. Only its hook takes the mail.
 func (s *Server) signalCodex(by store.Caller) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), queueLimit)
 	defer cancel()
 	t, err := s.store.Reports(ctx, by)
 	if err != nil {
@@ -252,7 +252,7 @@ func (s *Server) signalCodex(by store.Caller) error {
 		return errors.New("cannot identify the Codex program for queue. Check the codex command")
 	}
 	_, err = s.Run.Run(ctx, program.Command{Model: config.Account{Line: line}, Dir: t.Project,
-		Args: []string{"queue", "--thread", by.Conversation, "--message", transcript.CodexSignal}, Limit: 10 * time.Second})
+		Args: []string{"queue", "--thread", by.Conversation, "--message", transcript.CodexSignal}, Limit: queueLimit})
 	if err != nil {
 		return fmt.Errorf("queue a task notification: %s", program.Tail(err))
 	}

@@ -82,7 +82,7 @@ func (w *Window) joining(ctx context.Context, a Adding, s *agterm.Session, l *lo
 	}
 	own := s.ID == a.Caller.Session
 	if own {
-		if conversation = a.Caller.Conversation; conversation == "" || a.Caller.Pane != pane || !w.claude(s) {
+		if conversation = a.Caller.Conversation; conversation == "" || a.Caller.Pane != pane {
 			return store.Joining{}, refuse("Only the Claude in the left pane can add its own session")
 		}
 	}

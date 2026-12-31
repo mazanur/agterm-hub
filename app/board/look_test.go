@@ -165,7 +165,7 @@ func (b *bench) aLook() *look {
 
 func TestWindow_AnAgentIsKnownByItsProgram(t *testing.T) {
 	inWindow(t, func(b *bench) {
-		b.set.Claude = []string{"claude", "work-claude=/some/folder"}
+		b.set.Claude = []string{"claude", "work-claude=/some/folder", "tsx /x/cli.ts", "pnpm exec work-agent"}
 		b.set.SupervisorCommand, b.set.Codex, b.set.Agy = "boss --fast", "codex", "agy"
 		for _, tt := range []struct {
 			name string
@@ -181,6 +181,11 @@ func TestWindow_AnAgentIsKnownByItsProgram(t *testing.T) {
 			{"a quoted one", []string{"/bin/sh", "-c", `"claude" -p`}, screen.Claude},
 			{"a line that only names it", []string{"/bin/sh", "-c", "cat claude"}, ""},
 			{"codex", []string{"node", "/usr/local/bin/codex"}, screen.Codex},
+			{"tcsh", []string{"tcsh", "/opt/work-claude"}, screen.Claude},
+			{"csh", []string{"csh", "-c", "work-claude"}, screen.Claude},
+			{"tsx script", []string{"tsx", "/x/cli.ts"}, screen.Claude},
+			{"pnpm script", []string{"node", "/bin/pnpm", "exec", "work-agent"}, screen.Claude},
+			{"pnpm js", []string{"node", "/bin/pnpm.js", "exec", "work-agent"}, screen.Claude},
 			{"Claude script", []string{"node", "/opt/claude"}, screen.Claude},
 			{"agy script", []string{"node", "/opt/agy"}, screen.Agy},
 			{"versioned node", []string{"node22", "/opt/claude"}, screen.Claude},

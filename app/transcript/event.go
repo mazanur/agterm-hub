@@ -12,6 +12,7 @@ type event struct {
 	parts []part
 	typed *Text // what the user wrote in it
 
+	signal  bool // a Codex wake, with or without mail
 	starts  bool // a turn begins
 	noted   bool // with a note of the server in the mail that started it
 	onlyFor bool // and with nothing else in it
@@ -139,14 +140,23 @@ func got(r *row) []part {
 func withoutNotices(all []event) []event {
 	kept := make([]event, 0, len(all))
 	began, start, over := -1, -1, true
+	signal, mail := false, false
 	for _, e := range all {
 		if e.starts {
+			signal, mail = false, false
 			began = -1
 			start = -1
 			if over {
 				start = len(kept)
 			}
 			over = false
+		}
+		signal = signal || e.signal
+		mail = mail || e.work || e.noted
+		if e.ended && signal && !mail {
+			// a missed hook still ends the attempt, but its reply does not belong to the task.
+			e.words, e.claude, e.parts = false, false, nil
+			e.signal = true
 		}
 		if e.noted && start >= 0 {
 			if !e.starts {

@@ -179,3 +179,12 @@ func TestSessions_NoCodexDoesNotStartClaude(t *testing.T) {
 	require.ErrorContains(t, err, "no command for Codex")
 	assert.Empty(t, r.app.Requests("session.companion.new"))
 }
+
+func TestSessions_PackageLaunchersCannotStartACodexTask(t *testing.T) {
+	r := newRig(t)
+	app := r.repo(t, "app")
+	r.set.TaskExecutor, r.set.Codex = "codex", "npx @openai/codex"
+	_, err := r.Open(t.Context(), Opening{Place: r.at(), Project: app})
+	require.ErrorContains(t, err, "Package launchers")
+	assert.Empty(t, r.app.Requests("session.companion.new"))
+}

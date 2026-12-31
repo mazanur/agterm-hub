@@ -15,7 +15,7 @@ var envValues = map[string]int{"-u": 1, "--unset": 1, "-P": 1, "-C": 1, "--chdir
 // Account is a command that starts Claude Code, with its config folder.
 type Account struct {
 	Line   string // the command with its arguments
-	Name   string // foreground program or script
+	Name   string // first program of the command, also used by the limits command
 	Folder string // absolute path of its config folder
 }
 
@@ -32,7 +32,7 @@ func (s Settings) Accounts(home string) []Account {
 		if folder == "~" || strings.HasPrefix(folder, "~/") {
 			folder = filepath.Join(home, folder[1:])
 		}
-		res = append(res, Account{Line: line, Name: Foreground(words), Folder: filepath.Clean(folder)})
+		res = append(res, Account{Line: line, Name: filepath.Base(words[0]), Folder: filepath.Clean(folder)})
 	}
 	return res
 }
@@ -158,6 +158,13 @@ func shellWords(line string) []shellWord {
 
 var interpreter = regexp.MustCompile(`(?i)^(python|node|lua|ruby|perl|php|luajit|pypy|tclsh)(?:\d+(?:\.\d+)*)?$`)
 
+var shells = []string{"sh", "bash", "zsh", "dash", "ksh", "fish", "tcsh", "csh"}
+var runners = []string{"bun", "npx", "bunx", "npm", "pnpm", "yarn", "deno"}
+
+func runsScript(name string) bool {
+	return interpreter.MatchString(name) || slices.Contains(shells, name) || slices.Contains([]string{"nodejs", "tsx", "ts-node"}, name)
+}
+
 // programIndex keeps a script or a package with its interpreter. Never call a
 // runner with "queue" in place of a package when its options are ambiguous.
 func programIndex(args []string) int {
@@ -177,15 +184,25 @@ func programIndex(args []string) int {
 			return -1
 		}
 		return nestedIndex(args, 3)
-	case "bun", "npx", "bunx", "npm", "pnpm", "yarn", "deno":
+	}
+	if slices.Contains(runners, head) {
 		return runnerIndex(args, head)
-	case "node", "nodejs", "tsx", "ts-node", "ruby", "perl", "sh", "bash", "zsh", "dash", "ksh", "fish":
-	default:
-		if !interpreter.MatchString(head) {
-			return 0
+	}
+	if !runsScript(head) {
+		return 0
+	}
+	i = scriptIndex(args, i)
+	if i > 0 {
+		script := strings.TrimSuffix(filepath.Base(args[i]), ".js")
+		if slices.Contains(runners, script) {
+			n := runnerIndex(args[i:], script)
+			if n < 0 {
+				return -1
+			}
+			return i + n
 		}
 	}
-	return scriptIndex(args, i)
+	return i
 }
 
 func runnerIndex(args []string, head string) int {
@@ -229,18 +246,30 @@ func nestedIndex(args []string, i int) int {
 	return i + n
 }
 
+// Unwrap follows shell command lines that a pane reports before the program itself.
+func Unwrap(args []string) []string {
+	for len(args) > 2 && slices.Contains(shells, filepath.Base(args[0])) && strings.HasPrefix(args[1], "-") && strings.HasSuffix(args[1], "c") {
+		args = Command(args[2])
+	}
+	return args
+}
+
+// Runs matches the launcher and its script before a lookup by basename.
+// A script and an unrelated executable can both be named claude.
+func (a Account) Runs(args []string) bool {
+	args = Unwrap(args)
+	words := Unwrap(Command(a.Line))
+	i, j := programIndex(args), programIndex(words)
+	return i > 0 && j > 0 && filepath.Base(args[0]) == filepath.Base(words[0]) && args[i] == words[j]
+}
+
 // Foreground identifies a program by its executable or the script its interpreter runs.
 func Foreground(args []string) string {
+	args = Unwrap(args)
 	if len(args) == 0 {
 		return ""
 	}
 	head := filepath.Base(args[0])
-	switch head {
-	case "sh", "bash", "zsh", "dash", "ksh", "fish":
-		if len(args) > 2 && args[1] == "-c" {
-			return Foreground(Command(args[2]))
-		}
-	}
 	i := programIndex(args)
 	if i <= 0 {
 		return head
@@ -252,23 +281,22 @@ func Foreground(args []string) string {
 	return name
 }
 
-// queueProgram allows stripping flags only after a recognizable Codex command.
-// In particular a script can itself be a runner, such as node npx-cli.js.
+// queueProgram never lets a package launcher resolve a different executable in a project.
 func queueProgram(args []string, i int) bool {
 	if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
 		return false
 	}
 	for _, word := range args[:i+1] {
-		if strings.Contains(word, "/") && !filepath.IsAbs(word) && !strings.HasPrefix(word, "~/") && !strings.HasPrefix(word, "@openai/codex") {
+		base := filepath.Base(word)
+		if slices.Contains(runners, strings.TrimSuffix(base, ".js")) || strings.Contains(word, "/") && !isFolder(word) {
+			return false
+		}
+		if runsScript(base) && !isFolder(args[i]) {
 			return false
 		}
 	}
 	name := filepath.Base(args[i])
-	if name == "codex" || name == "codex.js" || strings.HasPrefix(name, "codex@") || strings.HasSuffix(name, " codex") {
-		return true
-	}
-	// a standalone wrapper needs no argument parsing and must accept queue itself.
-	return i == 0 && len(args) == 1 && !slices.Contains([]string{"uv", "uvx", "pipx", "corepack", "sudo", "xargs"}, name)
+	return name == "codex" || name == "codex.js" || i == 0 && len(args) == 1
 }
 
 // Launcher keeps the environment and the program of a shell line. Flags for the

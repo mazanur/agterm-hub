@@ -49,6 +49,6 @@ func TestNow_IsInTheZoneOfThisMac(t *testing.T) {
 }
 
 func TestFolders_TaskKeepsItsCodexHome(t *testing.T) {
-	set := config.Settings{Codex: "CODEX_HOME=/new codex"}
-	assert.Equal(t, []string{"/account [1]"}, folders(set, "/home", `env CODEX_HOME='/account [1]' codex`))
+	set := config.Settings{Codex: "CODEX_HOME=/new codex", Claude: []string{"claude"}}
+	assert.Equal(t, []string{"/account [1]", "/home/.claude"}, folders(set, "/home", `env CODEX_HOME='/account [1]' codex`))
 }

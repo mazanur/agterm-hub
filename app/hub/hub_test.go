@@ -234,7 +234,7 @@ func TestRun_ARestoreAfterAStartOfAgtermPutsThePageBack(t *testing.T) {
 
 func TestServer_AddPutsASessionOnThePageOfItsWindow(t *testing.T) {
 	r := newRig(t)
-	session := r.app.AddSession(agtermtest.Session{Name: "app", Cwd: r.Home, Left: agtermtest.Pane{Foreground: []string{"claude"}}})
+	session := r.app.AddSession(agtermtest.Session{Name: "app", Cwd: r.Home})
 	node, _ := r.app.Session(session)
 	by := store.Caller{Window: r.app.Window(), Session: session, Pane: node.Left.ID, Conversation: "C1"}
 	r.serve()

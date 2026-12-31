@@ -62,7 +62,10 @@ Use the absolute path for your user. Any command under this profile can act as a
 the supervisor, send messages to other tasks and stop the hub. While a user request is open,
 it can even start a task outside the sandbox. Only grant this access to a profile you trust.
 The hub does not change your permission profile.
-Use `codex` or its absolute path with flags. The hub rejects relative executable and script paths.
+Use `codex`, its absolute path or `node /path/to/codex.js` with flags. Package launchers such as
+`npx` are not supported for tasks. Executable and script paths must be absolute or start with `~/`.
+For another home, set it in the command, for example `codex = CODEX_HOME=/home/user/work codex`.
+Use an absolute path or `~/` for that folder. The hub does not expand `$HOME` when finding logs.
 For an unusual launcher, set a single absolute wrapper path without arguments. It must accept
 `queue` and pass those arguments unchanged to the same Codex CLI. Avoid interactive flags for `queue`.
 Only tasks the hub starts get this hook. A separate Codex session cannot be added as a running task.

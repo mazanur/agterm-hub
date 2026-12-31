@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/agterm-hub/app/agterm/agtermtest"
+	"github.com/umputun/agterm-hub/app/hooks"
 	"github.com/umputun/agterm-hub/app/screen"
 	"github.com/umputun/agterm-hub/app/sessions"
 	"github.com/umputun/agterm-hub/app/store"
@@ -572,7 +573,7 @@ func TestWindow_OnlyATaskWhoseOwnSessionIsSnoozedIs(t *testing.T) {
 func codexTask(b *bench) store.Task {
 	t := b.t
 	t.Helper()
-	b.aOpens("old-wrapper", "-c", `hooks.UserPromptSubmit=[{command="hub hook codex"}]`)
+	b.aOpens("old-wrapper", "-c", hooks.CodexHook("hub"))
 	open := b.sessions.OpenFunc
 	b.sessions.OpenFunc = func(ctx context.Context, o sessions.Opening) (sessions.Opened, error) {
 		s, err := open(ctx, o)
@@ -584,12 +585,16 @@ func codexTask(b *bench) store.Task {
 	b.round()
 	assert.Empty(t, b.aTask(task.ID).Conversation)
 	const id = "00000000-1234-7000-8000-123456789abc"
-	b.deaf[task.Pane] = true
+	b.deaf[task.Pane] = false
 	b.runs(task.Session, "rollout-date-00000000-1234-7000-8000-000000000001")
 	b.round()
 	require.Empty(t, b.aTask(task.ID).Conversation)
-	b.deaf[task.Pane] = false
+	b.deaf[task.Pane] = true
+	b.launched[task.Pane] = id
 	b.runs(task.Session, "rollout-date-"+id)
+	b.round()
+	require.Equal(t, id, b.aTask(task.ID).Conversation)
+	b.deaf[task.Pane] = false
 	b.round()
 	b.round()
 	got := b.aTask(task.ID)
@@ -614,6 +619,10 @@ func TestWindow_ACodexTaskWaitsForTheRightThread(t *testing.T) {
 		assert.Equal(t, "ok", say("finish", "done", "--good"))
 		done := b.aTask(got.ID)
 		require.NotZero(t, done.Result)
+		b.hooks.CodexSeenFunc = func(string, string) bool { return false }
+		_, kept := b.kept(b.ctx(), done, b.aLook())
+		assert.False(t, kept)
+		b.hooks.CodexSeenFunc = func(string, string) bool { return true }
 		b.app.ChangeSession(got.Session, func(s *agtermtest.Session) { s.Left.Foreground = nil })
 		assert.False(t, b.closed(done, b.aLook()))
 		b.app.ChangeSession(got.Session, func(s *agtermtest.Session) { s.Left.Foreground = []string{"codex", "-c", "x=y"} })
@@ -641,6 +650,7 @@ func TestWindow_CodexResumesTheSameQuestionAfterASkippedHook(t *testing.T) {
 		require.True(t, cOpen(b, next.Session))
 		assert.False(t, b.rowAt(task.ID).Again)
 		assert.Contains(t, b.rowAt(task.ID).Line, "/hooks")
+		assert.Contains(t, b.rowAt(task.ID).Line, transcript.CodexSignal)
 		require.Error(t, b.StartAgain(b.ctx(), task.ID))
 		assert.Equal(t, need, b.aTask(task.ID).Need)
 		b.turns[b.logs[task.Pane]] = &transcript.Turn{State: transcript.Ended, Ended: b.now()}
@@ -651,70 +661,16 @@ func TestWindow_CodexResumesTheSameQuestionAfterASkippedHook(t *testing.T) {
 		b.after(31 * time.Second)
 		b.round()
 		assert.Contains(t, b.rowAt(task.ID).Line, "Codex did not collect")
+		assert.Zero(t, b.rowAt(task.ID).Need)
 		assert.Equal(t, need, b.aTask(task.ID).Need)
+		b.after(time.Second)
+		b.turns[b.logs[next.Pane]] = &transcript.Turn{State: transcript.Ended, Started: b.now(), Ended: b.now(), EmptyWake: true}
+		b.round()
+		assert.Contains(t, b.rowAt(task.ID).Line, "Codex did not collect")
+		assert.Zero(t, b.rowAt(task.ID).Need)
+		b.after(time.Second)
+		b.turns[b.logs[next.Pane]] = &transcript.Turn{State: transcript.Running, Started: b.now(), Typed: []transcript.Text{{At: b.now(), Text: "the main file"}}}
+		b.round()
+		assert.Zero(t, b.aTask(task.ID).Need)
 	})
-}
-
-func TestWindow_EscKeepsATellFromWakingCodex(t *testing.T) {
-	inWindow(t, func(b *bench) {
-		task := codexTask(b)
-		path := b.logs[task.Pane]
-		b.turns[path] = &transcript.Turn{State: transcript.Stopped, Ended: 10, Cut: transcript.Interrupted}
-		for _, tc := range []struct {
-			kind string
-			at   float64
-			want bool
-		}{
-			{store.MailTell, 11, false}, {store.MailNotice, 11, false}, {store.MailUser, 9, false}, {store.MailUser, 11, true},
-		} {
-			m := store.Message{Pane: task.Pane, Kind: tc.kind, Created: tc.at}
-			ok, err := b.wakeCodex(b.ctx(), path, m, tc.kind == store.MailUser)
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, ok, tc.kind)
-		}
-	})
-}
-
-func TestWindow_CodexReturnsTheTextStoppedByEsc(t *testing.T) {
-	t.Parallel()
-	for _, kind := range []string{store.MailUser, store.MailTell, store.MailPilot} {
-		t.Run(kind, func(t *testing.T) {
-			inWindow(t, func(b *bench) {
-				task := codexTask(b)
-				b.works(task)
-				b.deaf[task.Pane] = false
-				b.hooks.ListensFunc = func(string) bool { return false }
-				b.CodexStarted = func(pane, thread string) bool { return pane == task.Pane && thread == task.Conversation }
-				id := b.aLine(store.Entry{Task: task.ID, Author: store.AuthorUser, Kind: store.KindText, Text: "old text", State: store.StateOpen})
-				_, err := b.Store.Post(b.ctx(), store.Message{Kind: kind, Text: "old text", Task: &task.ID, Log: id, Session: task.Session, Pane: task.Pane, Conversation: task.Conversation})
-				require.NoError(t, err)
-				b.round()
-				assert.Empty(t, b.bGets(task))
-				b.bStops(task)
-				b.hooks.ListensFunc = func(string) bool { return true }
-				b.round()
-				b.after(time.Second)
-				b.works(task)
-				b.after(time.Second)
-				b.ends(task, "other work")
-				b.round()
-				mail, err := b.Store.Undelivered(b.ctx(), b.id)
-				require.NoError(t, err)
-				for _, m := range mail {
-					assert.NotEqual(t, id, m.Log)
-				}
-				if kind == store.MailTell {
-					return
-				}
-				for _, line := range b.bLines(task.ID) {
-					if line.ID == id {
-						assert.Equal(t, store.StateFailed, line.State)
-						assert.NotEmpty(t, line.Reason)
-						return
-					}
-				}
-				t.Fatal("the text disappeared")
-			})
-		})
-	}
 }

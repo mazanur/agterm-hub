@@ -2,6 +2,8 @@ package hooks
 
 import (
 	"context"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/umputun/agterm-hub/app/store"
@@ -12,8 +14,29 @@ const (
 	codexPrompt = "codex"
 	// leave time inside the CLI hook timeout for a reconnect, a bind and the receipt.
 	reconnectTime = 5 * time.Second
+	collectTime   = 2 * time.Second
 	bindTime      = 30 * time.Second
 )
+
+const promptOption = "hooks.UserPromptSubmit="
+const codexCommand = " hook codex"
+
+// CodexHook is the session option for the shell-quoted program of the hub.
+func CodexHook(program string) string {
+	return promptOption + `[{hooks=[{type="command",timeout=` + strconv.Itoa(transcript.CodexHookSeconds) + `,additionalContextLimit=16000,command=` + strconv.Quote(program+codexCommand) + `}]}]`
+}
+
+// HasCodexHook distinguishes a task from a fresh Codex started in the same pane.
+func HasCodexHook(args []string) bool {
+	previous := ""
+	for _, arg := range args {
+		if previous == "-c" && strings.HasPrefix(arg, promptOption) && strings.Contains(arg, codexCommand+`"`) {
+			return true
+		}
+		previous = arg
+	}
+	return false
+}
 
 func (in payload) codexPrompt() bool {
 	return in.Event == "UserPromptSubmit" && in.Agent == "" &&
@@ -29,7 +52,7 @@ func (b *Broker) codex(ctx context.Context, e Event, prompt string) (Reply, func
 	limit := bindTime
 	b.mu.Lock()
 	if p := b.panes[e.PaneID]; p != nil && p.Queued != 0 {
-		limit = 2 * time.Second
+		limit = collectTime
 	}
 	b.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, limit)
@@ -85,4 +108,23 @@ func (b *Broker) queue(p *pane, by store.Caller) {
 	b.mu.Unlock()
 	b.save()
 	go b.signal(by)
+}
+
+// restoreWakes checks the gap between committing delivery and saving the pane.
+func (b *Broker) restoreWakes() {
+	ctx, cancel := context.WithTimeout(context.Background(), commitTime)
+	defer cancel()
+	for _, p := range b.panes {
+		if p.WakeID == "" {
+			continue
+		}
+		pending, err := b.Store.Pending(ctx, p.WakeID)
+		if err != nil {
+			warn("check a saved Codex wake", err)
+			continue
+		}
+		if !pending {
+			p.Queued, p.Attempts, p.WakeID = 0, 0, ""
+		}
+	}
 }

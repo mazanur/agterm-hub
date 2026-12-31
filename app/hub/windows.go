@@ -92,7 +92,7 @@ func (s *Server) start(ctx context.Context, h store.Hub) (*window, error) {
 	client := s.agterms.at(h.Socket)
 	life, end := context.WithCancel(s.life)
 	w := &window{server: s, hub: h, token: key, life: life, end: end, ended: make(chan struct{})}
-	w.Window = board.New(board.Params{Hub: h, Store: s.store, Agterm: client, Logs: s.logs, Hooks: s.broker, CodexStarted: s.broker.CodexStarted,
+	w.Window = board.New(board.Params{Hub: h, Store: s.store, Agterm: client, Logs: s.logs, Hooks: s.broker,
 		Dialogs:  screen.New(panes{sessions.Terminal(client), client}, board.Turns{Logs: s.logs, Hooks: s.broker}, s.path("claims")),
 		Sessions: s.sessions, Center: s.sessions.Center(h, h.URL, stale), Items: s.forges, Summaries: s.summaries,
 		Images: images.New(filepath.Join(s.path("images"), h.Window), s.Home), Words: s.words, Settings: s.Config.Settings, Now: now, Since: s.began,
@@ -279,7 +279,7 @@ func (s *Server) readFacts(ctx context.Context, codex string, conversations []st
 	return transcript.ReadFacts(ctx, transcript.Work{Folders: s.folders(codex), Conversations: conversations, Spans: spans}) //nolint:wrapcheck // it says what it did
 }
 
-// folders are the config folders of all accounts.
+// folders keeps the Claude logs alongside the Codex home of the task.
 func (s *Server) folders(codex string) []string { return folders(s.Config.Settings(), s.Home, codex) }
 
 func (s *Server) account(folder string) string {

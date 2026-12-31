@@ -87,3 +87,21 @@ func TestLaunchers_ScriptKeepsItsAccount(t *testing.T) {
 	own := launchers{claude: set.Accounts("")}
 	assert.Equal(t, "/some/folder", own.fresh(agterm.Session{Foreground: []string{"node", "/opt/work-claude"}}).Folder)
 }
+
+func TestLaunchers_ScriptAndProgramWithTheSameNameKeepTheirAccounts(t *testing.T) {
+	r := newRig(t)
+	const other = "node /opt/work/claude=~/.claude-work"
+	const sep = "node -- /opt/work/claude=~/.claude-work"
+	for _, commands := range [][]string{{"claude", other}, {other, "claude"}, {"claude", sep}, {sep, "claude"}} {
+		r.set.Claude = commands
+		l, err := r.launchers()
+		require.NoError(t, err)
+		for _, args := range [][]string{{"/usr/bin/node", "/opt/work/claude", "--resume", "id"}, {"sh", "-c", "node /opt/work/claude"}, {"node", "--", "/opt/work/claude"}} {
+			work := l.fresh(agterm.Session{Foreground: args})
+			assert.Equal(t, "node", work.Name)
+			assert.Equal(t, r.p.Home+"/.claude-work", work.Folder)
+			assert.Equal(t, "claude", l.withRoom(work, map[string]float64{"node": 100, "claude": 10}, 95).Name)
+		}
+		assert.Equal(t, "claude", l.fresh(agterm.Session{Foreground: []string{"claude"}}).Name)
+	}
+}

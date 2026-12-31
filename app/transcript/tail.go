@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 )
 
 // checkedBytes is how much of the end of what was read is compared with the file before it is read on.
@@ -129,6 +130,14 @@ func (t *tail) readOn(f io.ReaderAt) (rest *event, err error) {
 				t.lastStop = e.at
 			}
 			t.events = append(t.events, e)
+		}
+		if r.Type == "event_msg" && r.Payload != nil && r.Payload.Type == "item_completed" {
+			item := r.Payload.Item
+			if item.Type == "CommandExecution" && item.Exit != nil && *item.Exit == 0 && creates.MatchString(strings.Join(item.Command, " ")) {
+				if links := made.FindAllString(item.Output, -1); len(links) > 0 {
+					t.keepLinks(links[len(links)-1])
+				}
+			}
 		}
 		if r.Type == rowPRLink {
 			t.keepLinks(r.PRURL)

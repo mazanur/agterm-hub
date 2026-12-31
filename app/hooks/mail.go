@@ -36,7 +36,7 @@ type parcel struct {
 	shown []store.Message
 }
 
-// wait lasts until there is mail while no turn runs. The reply starts a turn.
+// wait starts a Claude turn or supplies the mail for a Codex turn already starting.
 func (b *Broker) wait(ctx context.Context, e Event) (reply Reply, settle func(got bool)) {
 	w, p := b.enter(e)
 	if w == nil {
@@ -51,6 +51,8 @@ func (b *Broker) wait(ctx context.Context, e Event) (reply Reply, settle func(go
 			text := mail.text
 			if w.thread != "" && !slices.ContainsFunc(mail.shown, func(m store.Message) bool { return m.Kind != store.MailNotice && m.Kind != store.MailTell }) {
 				text = transcript.CodexNotice + "\n" + text
+			} else if w.thread != "" {
+				text = transcript.CodexMail + "\n" + text
 			}
 			return Reply{Stderr: text + "\n", Code: wakesCode}, func(got bool) {
 				if w.thread != "" {

@@ -60,14 +60,15 @@ type talk struct {
 	Stopped      int64              `json:"stopped,omitempty"`  // the question that a review was stopped for
 	Commands     []recorded         `json:"commands,omitempty"` // newest first
 
-	seen   float64            // the newest event
-	told   float64            // the newest event that said something of the status
-	worked float64            // the newest call that a subagent ended
-	went   map[string]float64 // the same for each subagent since then
-	ran    []ran
-	halves map[string]half // of the events with two hooks, the one that came without the other
-	cut    float64         // Busy of the turn that was last found to be cut off
-	held   *held
+	confirmed bool
+	seen      float64            // the newest event
+	told      float64            // the newest event that said something of the status
+	worked    float64            // the newest call that a subagent ended
+	went      map[string]float64 // the same for each subagent since then
+	ran       []ran
+	halves    map[string]half // of the events with two hooks, the one that came without the other
+	cut       float64         // Busy of the turn that was last found to be cut off
+	held      *held
 }
 
 // half is one of the two hooks of an event.
@@ -115,6 +116,7 @@ func (p *pane) follows(e Event, in payload, now float64) bool {
 	old := before(e.At, p.seen, now)
 	if !old {
 		p.seen = e.At
+		p.confirmed = e.Hook == codexPrompt
 		p.Window, p.Session, p.Slot = e.Window, e.Session, e.Slot
 	}
 	if in.Log != "" && (in.Agent == "" && !old || p.Log == "") {
@@ -332,35 +334,49 @@ func (b *Broker) Listens(paneID string) bool {
 	return p != nil && p.waiter != nil
 }
 
-// Takes is whether something will read the mail of a pane: its waiter, or the turn t of its log that runs, or one that
-// just began and is not in the log yet. For Codex it re-arms a lost wake once
-// the running turn has ended. A failed text must not disarm the next one.
+// CodexSeen reports whether the pane has confirmed its thread since this server started.
+func (b *Broker) CodexSeen(paneID, thread string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	p := b.panes[paneID]
+	return p != nil && p.confirmed && p.Conversation == thread
+}
+
+// due is false while the signal can still be behind a running turn.
+func (p *pane) due(t transcript.Turn, now float64) bool {
+	return p.waiter == nil && p.Queued != 0 && t.State != transcript.Running &&
+		(t.Started > p.Queued || now >= max(t.Ended, p.Queued)+startSeconds)
+}
+
+// RetryCodex lets the delivery round send one more signal for this message.
+func (b *Broker) RetryCodex(paneID, id string, t transcript.Turn) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if p := b.panes[paneID]; p != nil && p.WakeID == id && p.Attempts < 2 && p.due(t, b.now()) {
+		p.Queued = 0
+	}
+}
+
+// ForgetWake releases the signal only when its own message has been retired.
+func (b *Broker) ForgetWake(paneID, id string) {
+	b.mu.Lock()
+	p := b.panes[paneID]
+	if p == nil || id == "" || p.WakeID != id {
+		b.mu.Unlock()
+		return
+	}
+	p.Queued, p.Attempts, p.WakeID = 0, 0, ""
+	b.mu.Unlock()
+	b.save()
+}
+
+// Takes checks readiness without consuming a retry or the result of a delivery attempt.
 func (b *Broker) Takes(paneID string, t transcript.Turn) bool {
 	b.mu.Lock()
-	changed := false
-	defer func() {
-		b.mu.Unlock()
-		if changed {
-			b.save()
-		}
-	}()
+	defer b.mu.Unlock()
 	p := b.panes[paneID]
 	if p != nil && transcript.CodexThread(p.Log) != "" {
-		// a queued prompt can wait behind a whole turn, including across a hub restart.
-		if p.waiter != nil || p.Queued == 0 || t.State == transcript.Running {
-			return true
-		}
-		// a turn can end without running the hook. It does not acknowledge any mail.
-		if t.Started <= p.Queued && b.now() < max(t.Ended, p.Queued)+startSeconds {
-			return true
-		}
-		p.Queued = 0
-		changed = true
-		if p.Attempts >= 2 {
-			p.Attempts, p.WakeID = 0, ""
-			return false
-		}
-		return true
+		return p.Attempts < 2 || !p.due(t, b.now())
 	}
 	if t.State == transcript.Running {
 		return true

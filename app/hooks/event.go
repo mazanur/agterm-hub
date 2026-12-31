@@ -136,6 +136,7 @@ func (e Event) change(in payload) change {
 	case Stop:
 		return ends
 	case codexPrompt:
+		// the prompt can collect mail after the previous turn, which has no stop hook.
 		return ends
 	case SessionStart:
 		if in.Source != compact {

@@ -14,6 +14,13 @@ import (
 
 const thread = "00000000-1234-7000-8000-123456789abc"
 
+func TestCodexHook_RecognizesItsOption(t *testing.T) {
+	opt := CodexHook("'/opt/tools/hub program'")
+	assert.True(t, HasCodexHook([]string{"codex", "-c", opt}))
+	assert.False(t, HasCodexHook([]string{"codex", opt}))
+	assert.False(t, HasCodexHook([]string{"codex", "-c", "model=other"}))
+}
+
 func TestBroker_CodexTakesWorkOnlyOnItsOwnPrompt(t *testing.T) {
 	e := newEnv(t)
 	signals := make(chan string, 3)
@@ -26,6 +33,7 @@ func TestBroker_CodexTakesWorkOnlyOnItsOwnPrompt(t *testing.T) {
 	e.postTo(thread, "first task")
 	reply := l.reply()
 	assert.Contains(t, reply.Stdout, "first task")
+	assert.Contains(t, reply.Stdout, transcript.CodexMail)
 	assert.Contains(t, reply.Stdout, "UserPromptSubmit")
 	assert.Empty(t, reply.Stderr)
 	assert.Empty(t, e.after)
@@ -87,27 +95,35 @@ func TestBroker_CodexRetriesOnlyAnIdleThreadAndStops(t *testing.T) {
 	e.Deliver("P1", false)
 	assert.Empty(t, signals)
 	now += 31
+	e.mu.Lock()
+	id := e.panes["P1"].WakeID
+	e.mu.Unlock()
 	assert.True(t, e.Takes("P1", idle))
+	e.RetryCodex("P1", id, idle)
 	e.Deliver("P1", false)
 	assertSignal(t, signals)
 	now += 31
 	assert.False(t, e.Takes("P1", idle))
+	e.ForgetWake("P1", "another id")
+	assert.False(t, e.Takes("P1", idle))
+	require.NoError(t, e.record.DropMessage(t.Context(), id))
+	e.ForgetWake("P1", id)
 	assert.True(t, e.Takes("P1", idle))
 	e.postTo(thread, "another")
 	assertSignal(t, signals)
+	queued := now
+	now += 5
 	e.restart()
+	e.Now = func() float64 { return now }
 	e.Signal = func(by store.Caller) error { signals <- by.Conversation; return nil }
+	assert.False(t, e.CodexSeen("P1", thread))
 	e.Deliver("P1", false)
-	assert.Empty(t, signals)
 	assert.True(t, e.Takes("P1", transcript.Turn{Started: now + 1, State: transcript.Running}))
 	e.mu.Lock()
-	assert.NotZero(t, e.panes["P1"].Queued)
-	e.mu.Unlock()
-	assert.True(t, e.Takes("P1", transcript.Turn{Started: now + 1, Ended: now + 2, State: transcript.Ended}))
-	e.mu.Lock()
-	assert.Zero(t, e.panes["P1"].Queued)
+	assert.InDelta(t, queued, e.panes["P1"].Queued, 0.00001)
 	assert.Equal(t, 1, e.panes["P1"].Attempts)
 	e.mu.Unlock()
+	assert.Empty(t, signals)
 }
 
 func TestBroker_AnOrdinaryPromptMovesThePaneWithoutTakingMail(t *testing.T) {
@@ -165,6 +181,10 @@ func TestBroker_AnEmptyTurnDoesNotAcknowledgeAMessage(t *testing.T) {
 		turn := transcript.Turn{State: transcript.Ended, Started: now - 31, Ended: now - 29}
 		assert.Equal(t, attempt == 1, e.Takes("P1", turn))
 		if attempt == 1 {
+			e.mu.Lock()
+			id := e.panes["P1"].WakeID
+			e.mu.Unlock()
+			e.RetryCodex("P1", id, turn)
 			e.Deliver("P1", false)
 		}
 	}
@@ -197,4 +217,22 @@ func TestBroker_CodexCanBindAfterRestartButHasNoLiveWaiter(t *testing.T) {
 	e.restart()
 	assert.True(t, e.CodexStarted("P1", thread))
 	assert.False(t, e.Listens("P1"))
+}
+
+func TestBroker_RestartAfterCommitReleasesTheNextWake(t *testing.T) {
+	e := newEnv(t)
+	signals := make(chan string, 2)
+	send := func(by store.Caller) error { signals <- by.Conversation; return nil }
+	e.Signal = send
+	e.tell(event(codexPrompt, 0, fields{"hook_event_name": "UserPromptSubmit", "session_id": thread, "transcript_path": "rollout-date-" + thread + ".jsonl", "prompt": "hello"}))
+	e.postTo(thread, "first")
+	assertSignal(t, signals)
+	mail, err := e.record.Claim(t.Context(), store.Address{Session: "S1", Pane: "P1", Conversation: thread})
+	require.NoError(t, err)
+	require.Len(t, mail.Letters, 1)
+	require.NoError(t, mail.Commit(t.Context(), mail.Letters[0].ID))
+	e.restart()
+	e.Signal = send
+	e.postTo(thread, "next")
+	assertSignal(t, signals)
 }
